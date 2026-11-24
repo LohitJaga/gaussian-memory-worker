@@ -6,7 +6,8 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"ignoreUnknown": false
+		"ignoreUnknown": false,
+		"includes": ["**", "!**/.claude", "!**/dist", "!**/verify"]
 	},
 	"formatter": {
 		"enabled": false
@@ -16,7 +17,25 @@
 		"rules": {
 			"recommended": true,
 			"suspicious": {
-				"noExplicitAny": "off"
+				"noExplicitAny": "warn",
+				"noAssignInExpressions": "error"
+			},
+			"style": {
+				"useBlockStatements": "error",
+				"useConst": "error",
+				"noParameterAssign": "error",
+				"noUselessElse": "error",
+				"noNonNullAssertion": "warn"
+			},
+			"correctness": {
+				"noUnusedVariables": "error",
+				"noUnusedImports": "error"
+			},
+			"complexity": {
+				"noExcessiveCognitiveComplexity": {
+					"level": "warn",
+					"options": { "maxAllowedComplexity": 25 }
+				}
 			}
 		}
 	},

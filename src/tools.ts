@@ -311,16 +311,20 @@ function inferTypeAndIntensity(text: string): { memory_type: string; emotional_i
   const t = text.toLowerCase();
 
   let memory_type = 'episodic';
-  if (/prefer|like|don't like|always|never|habit|style|usually/.test(t))
+  if (/prefer|like|don't like|always|never|habit|style|usually/.test(t)) {
     memory_type = 'procedural';
-  else if (/believe|think|understand|know|fact|means/.test(t))
+  }
+  else if (/believe|think|understand|know|fact|means/.test(t)) {
     memory_type = 'semantic';
+  }
 
   let emotional_intensity = 0.0;
-  if (/\b(urgent|critical|broke|broken|failed|blocked|deadline|breakthrough|finally works|solved it|fixed it)\b/.test(t))
+  if (/\b(urgent|critical|broke|broken|failed|blocked|deadline|breakthrough|finally works|solved it|fixed it)\b/.test(t)) {
     emotional_intensity = 0.7;
-  else if (/\b(important|concerned|struggled|realized|figured out|key insight|discovered)\b/.test(t))
+  }
+  else if (/\b(important|concerned|struggled|realized|figured out|key insight|discovered)\b/.test(t)) {
     emotional_intensity = 0.45;
+  }
 
   return { memory_type, emotional_intensity };
 }
@@ -332,14 +336,16 @@ function inferTypeAndIntensity(text: string): { memory_type: string; emotional_i
 // only clear chat filler is blocked, so real short preferences still get through.
 export function isLowSignalText(text: string): boolean {
   const t = (text ?? '').trim();
-  if (t.length < 15) return true;                          // fragments ("Yeah, I do.")
-  if ((t.match(/\s/g) ?? []).length < 2) return true;      // fewer than 3 words
+  if (t.length < 15) { return true;                          // fragments ("Yeah, I do.")
+}
+  if ((t.match(/\s/g) ?? []).length < 2) { return true;      // fewer than 3 words
+}
   const lc = t.toLowerCase();
   // Texting second-person to the assistant — distilled facts use "you/your" or third person.
   const startsLower = /[a-z]/.test(t[0] ?? '');
-  if (startsLower && /\b(u|ur|tryna|wanna|gonna|idk|imma|dunno|lemme)\b/.test(lc)) return true;
+  if (startsLower && /\b(u|ur|tryna|wanna|gonna|idk|imma|dunno|lemme)\b/.test(lc)) { return true; }
   // Casual conversational openers.
-  if (/^(hm+|yea+h?|nah|yo|lol|haha|hmm+|huh|ok so|so yea)\b/i.test(t)) return true;
+  if (/^(hm+|yea+h?|nah|yo|lol|haha|hmm+|huh|ok so|so yea)\b/i.test(t)) { return true; }
   return false;
 }
 
@@ -349,9 +355,9 @@ export function isLowSignalText(text: string): boolean {
 // production on 2026-08-12. Split it back apart rather than embedding the markup.
 function unwrapParamBleed(value: string, args: Record<string, unknown>): string {
   const m = value.match(/<\/\w+>\s*<parameter name="(\w+)">([\s\S]*)$/);
-  if (!m || m.index === undefined) return value;
+  if (!m || m.index === undefined) { return value; }
   const [, spilledKey, spilledVal] = m;
-  if (!args[spilledKey]) args[spilledKey] = spilledVal.trim();
+  if (!args[spilledKey]) { args[spilledKey] = spilledVal.trim(); }
   return value.slice(0, m.index).trim();
 }
 
@@ -372,7 +378,7 @@ export async function retireStaleCopies(newer: JudgedMemory, older: JudgedMemory
   const ids = (res.matches ?? [])
     .filter(m => (m.score ?? 0) >= 0.85 && m.id !== older.id && m.id !== newer.id)
     .map(m => m.id);
-  if (!ids.length) return out;
+  if (!ids.length) { return out; }
   const rows = await env.DB.prepare(
     `SELECT id, text, timestamp, project, memory_type, domain FROM memories WHERE id IN (${ids.map(() => '?').join(',')})
      AND (valid_to IS NULL OR valid_to > ?) AND timestamp <= ?`
@@ -380,20 +386,20 @@ export async function retireStaleCopies(newer: JudgedMemory, older: JudgedMemory
   const newerMeta = await env.DB.prepare('SELECT memory_type, domain FROM memories WHERE id = ?')
     .bind(newer.id).first<{ memory_type: string | null; domain: string | null }>();
   for (const copy of rows.results ?? []) {
-    if (Date.now() >= deadline) break;
-    if ((copy.project ?? 'default') !== project) continue;
+    if (Date.now() >= deadline) { break; }
+    if ((copy.project ?? 'default') !== project) { continue; }
     const muCopy = await embed(copy.text, env);
-    if (dotProduct(muCopy, muOld) <= dotProduct(muCopy, muNew)) continue;
+    if (dotProduct(muCopy, muOld) <= dotProduct(muCopy, muNew)) { continue; }
     const judged = await env.DB.prepare(
       `SELECT id FROM memory_relations WHERE relation_type != 'pending_judge'
        AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))`
     ).bind(newer.id, copy.id, copy.id, newer.id).first();
-    if (judged) continue;
+    if (judged) { continue; }
     const v = await jevJudgeVerdict(newer, copy, env);
     if (v?.verdict !== 'supersedes' || !shouldExpireOnSupersede(v.confidence, newer.project, copy.project, {
       newerType: newerMeta?.memory_type, olderType: copy.memory_type,
       domainA: newerMeta?.domain, domainB: copy.domain, sim: dotProduct(muCopy, muNew),
-    })) continue;
+    })) { continue; }
     await env.DB.batch([
       env.DB.prepare(
         'INSERT INTO memory_relations (id, from_id, to_id, relation_type, confidence, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
@@ -411,7 +417,7 @@ export function missingArgsError(name: string, args: Record<string, unknown>): s
   const tool = TOOLS.find(t => t.name === name);
   const schema = tool?.inputSchema as { properties?: Record<string, unknown>; required?: string[] } | undefined;
   const missing = (schema?.required ?? []).filter(k => args[k] === undefined || args[k] === null);
-  if (!missing.length) return null;
+  if (!missing.length) { return null; }
   const known = Object.keys(schema?.properties ?? {});
   const unknown = Object.keys(args).filter(k => !known.includes(k));
   return `ERROR: ${name} is missing required argument(s): ${missing.join(', ')}.` +
@@ -446,12 +452,12 @@ function stripInjectedLines(text: string): string {
     const label = line.match(TURN_LABEL)?.[0] ?? '';
     const body = line.slice(label.length);
     let b = body.replace(INJECTED_SPANS, '');
-    if (INJECTED_LINES.some(re => re.test(b.trim()))) b = '';
-    if (b === body && !pending) out.push(line);
+    if (INJECTED_LINES.some(re => re.test(b.trim()))) { b = ''; }
+    if (b === body && !pending) { out.push(line); }
     else if (b.trim()) { out.push((pending || label) + b.trim()); pending = ''; }
-    else if (label) pending = label;
+    else if (label) { pending = label; }
   }
-  if (pending) out.push(pending.trimEnd());
+  if (pending) { out.push(pending.trimEnd()); }
   return out.join('\n');
 }
 
@@ -504,7 +510,7 @@ Return ONLY valid JSON array:
 // Built only from facts this run actually spawned: merged/duplicate facts are already stored, and a
 // summary of them was a pure restatement written on every Stop.
 export function buildSessionSummary(spawnedTexts: string[], date: string): string | null {
-  if (spawnedTexts.length < 2) return null;
+  if (spawnedTexts.length < 2) { return null; }
   return `Session ${date}: ${spawnedTexts.slice(0, 5).join(' | ')}`;
 }
 
@@ -514,10 +520,10 @@ export const SESSION_SUMMARY_WINDOW_S = 1800;
 
 export async function handleToolCall(name: string, args: any, env: Env, ctx?: ExecutionContext): Promise<string> {
   const argsError = missingArgsError(name, args ?? {});
-  if (argsError) return argsError;
+  if (argsError) { return argsError; }
   switch (name) {
     case 'memory_store': {
-      if (!args.text || isLowSignalText(args.text as string)) return 'SKIP: low-signal or chat-filler text';
+      if (!args.text || isLowSignalText(args.text as string)) { return 'SKIP: low-signal or chat-filler text'; }
       const topicKey = args.topic_key as string | undefined;
       const project = (args.project as string) ?? 'default';
       const now = Math.floor(Date.now() / 1000);
@@ -559,7 +565,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       }
 
       let out = `${action.toUpperCase()}: '${args.text.slice(0, 60)}' in domain='${args.domain ?? 'general'}'${topicKey ? ` topic_key='${topicKey}'` : ''} (id=${id.slice(0, 8)})`;
-      if (conflict_candidates?.length) out += `\nconflict_candidates: ${JSON.stringify(conflict_candidates)}`;
+      if (conflict_candidates?.length) { out += `\nconflict_candidates: ${JSON.stringify(conflict_candidates)}`; }
       return out;
     }
 
@@ -588,12 +594,12 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
             new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1500)),
           ]) as any;
           const enriched = aiText(enrichResult).trim();
-          if (enriched && enriched.length > 20 && enriched.length < 300) storedText = enriched;
+          if (enriched && enriched.length > 20 && enriched.length < 300) { storedText = enriched; }
         } catch {}
       }
       // Quality gate AFTER enrichment: enriched text is a clean sentence and passes; raw
       // chat-filler that wasn't enriched (no context passed) gets dropped here.
-      if (isLowSignalText(storedText)) return `SKIP: low-signal or chat-filler text`;
+      if (isLowSignalText(storedText)) { return `SKIP: low-signal or chat-filler text`; }
       const mu = await embed(storedText, env);
       const { domain, confident } = await classifyDomainForStore(storedText, env, mu);
       const { clusterId, isNew: isNewCluster } = await assignMicroCluster(mu, env);
@@ -603,7 +609,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         storedText, memory_type, domain, emotional_intensity, env, mu, args.project ?? 'default', clusterId
       );
       if (action === 'spawned') {
-        if (shouldUpdateCentroid(confident, memory_type)) await updateDomainCentroid(domain, mu, env, ctx).catch(() => {});
+        if (shouldUpdateCentroid(confident, memory_type)) { await updateDomainCentroid(domain, mu, env, ctx).catch(() => {}); }
         await commitMicroClusterAssignment(clusterId, isNewCluster, mu, env).catch(() => {});
       }
       let out = `${action.toUpperCase()}: '${storedText.slice(0, 60)}' -> (${domain}/${memory_type}, id=${id.slice(0, 8)})`;
@@ -619,14 +625,14 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         return "ERROR: 'decision' field is required and must be a non-empty string";
       }
       const decision = args.decision.trim();
-      if (!decision) return "ERROR: 'decision' must not be blank";
+      if (!decision) { return "ERROR: 'decision' must not be blank"; }
 
       const parts = [`Decision: ${decision}`];
       // Fix #9: trim before truthiness check so whitespace-only values are skipped
       for (const [label, key] of [['Context', 'context'], ['Alternatives considered', 'alternatives'], ['Outcome', 'outcome']] as const) {
         const raw = typeof args[key] === 'string' ? (args[key] as string).trim() : '';
         const val = raw ? unwrapParamBleed(raw, args as Record<string, unknown>) : '';
-        if (val) parts.push(`${label}: ${val}`);
+        if (val) { parts.push(`${label}: ${val}`); }
       }
       const text = parts.join(' | ');
       const mu = await embed(text, env);
@@ -641,12 +647,12 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         text, 'decision', domain, 0.6, env, mu, args.project ?? 'default', clusterId
       );
       if (action === 'spawned') {
-        if (shouldUpdateCentroid(confident, 'decision')) await updateDomainCentroid(domain, mu, env, ctx).catch(() => {});
+        if (shouldUpdateCentroid(confident, 'decision')) { await updateDomainCentroid(domain, mu, env, ctx).catch(() => {}); }
         await commitMicroClusterAssignment(clusterId, isNewCluster, mu, env).catch(() => {});
       }
       // Fix #4: surface conflict_candidates like sibling store handlers
       let out = `${action.toUpperCase()}: '${text.slice(0, 80)}' -> (${domain}/decision, id=${id.slice(0, 8)})`;
-      if (conflict_candidates?.length) out += `\nconflict_candidates: ${JSON.stringify(conflict_candidates)}`;
+      if (conflict_candidates?.length) { out += `\nconflict_candidates: ${JSON.stringify(conflict_candidates)}`; }
       return out;
     }
 
@@ -665,7 +671,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         const newSnip = ((args.new_string as string) ?? '').trim().replace(/\s+/g, ' ').slice(0, 150);
         diffContext = `File: ${projectFromPath ? `${projectFromPath}/` : ''}${file}\nBefore: ${oldSnip}\nAfter: ${newSnip}`;
       }
-      if (!diffContext) return 'SKIP: no diff context provided';
+      if (!diffContext) { return 'SKIP: no diff context provided'; }
 
       // Semantic entropy gate: skip diffs where old and new are mechanically identical
       // after stripping digits, punctuation, whitespace — catches version bumps, count
@@ -718,7 +724,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       // Must use max_tokens >= 1024 so the model can finish reasoning and emit content.
       const rawGate = aiText(gateResult);
       const gateAnswer = rawGate.trim().toUpperCase();
-      if (!gateAnswer.startsWith('YES')) return 'SKIP: low signal (GLM quality gate)';
+      if (!gateAnswer.startsWith('YES')) { return 'SKIP: low signal (GLM quality gate)'; }
 
       // Ask Llama to describe the change semantically in one sentence
       // Llama 3.1 8B for diff description — GLM fails on short/minimal diffs (returns {})
@@ -736,14 +742,14 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       // `as string` is compile-time only — coerce for real, same crash class as
       // memory_build_entities (Workers AI can return a non-string response shape).
       const description = aiText(descResult).trim();
-      if (!description || description.length < 10) return 'SKIP: model returned empty description';
+      if (!description || description.length < 10) { return 'SKIP: model returned empty description'; }
 
       const mu = await embed(description, env);
       const { domain, confident } = await classifyDomainForStore(description, env, mu);
       const { clusterId, isNew: isNewCluster } = await assignMicroCluster(mu, env);
       const { action, id } = await storeMemory(description, 'episodic', domain, 0, env, mu, args.project ?? 'default', clusterId);
       if (action === 'spawned') {
-        if (shouldUpdateCentroid(confident, 'episodic')) await updateDomainCentroid(domain, mu, env, ctx);
+        if (shouldUpdateCentroid(confident, 'episodic')) { await updateDomainCentroid(domain, mu, env, ctx); }
         await commitMicroClusterAssignment(clusterId, isNewCluster, mu, env).catch(() => {});
       }
       return `${action.toUpperCase()}: '${description.slice(0, 60)}' -> (${domain}/episodic, id=${id.slice(0, 8)})`;
@@ -755,7 +761,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       // harness's existing parser works unchanged against either mode.
       if (args.baseline === true) {
         const baseResults = await baselineRetrieve(args.query, args.top_k ?? 8, env, args.project ?? 'default', args.strict_project === true);
-        if (!baseResults.length) return 'No memories found.';
+        if (!baseResults.length) { return 'No memories found.'; }
         return baseResults.map(r => `[${r.score.toFixed(2)}] (${r.domain}/${r.type}) ${r.text}`).join('\n');
       }
 
@@ -765,26 +771,26 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       // ~5k-token rerank isn't worth it there).
       // reinforce: read-only unless the caller explicitly says it used the results.
       const results = await retrieve(args.query, args.domain ?? null, args.top_k ?? 8, env, args.project ?? 'default', args.strict_project === true, { context: typeof args.context === 'string' ? args.context : undefined, variant: args.rerank === false ? { jev: 0 } : undefined, reinforce: args.reinforce === true });
-      if (!results.length) return 'No memories found.';
+      if (!results.length) { return 'No memories found.'; }
 
       // Fetch domain summaries for domains present in results (uses clean domain, not display)
       const domainsHit = [...new Set(results.map(r => r.domain))];
       const summaries: Record<string, string> = {};
       for (const d of domainsHit) {
         const s = await env.KV.get(`domain_summary:${d}`);
-        if (s) summaries[d] = s;
+        if (s) { summaries[d] = s; }
       }
 
       // Relative age. Absolute dates force the reader to do arithmetic against a "now" it
       // may not have; recency is already 25% of baseScore, so surface the same signal.
       // Placed after the closing paren so the hook's /session) and (identity/ filters still match.
       const relAge = (ts: number | null | undefined) => {
-        if (!ts) return '';
+        if (!ts) { return ''; }
         const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
-        if (s < 3600) return ` ${Math.max(1, Math.floor(s / 60))}m ago`;
-        if (s < 86400) return ` ${Math.floor(s / 3600)}h ago`;
-        if (s < 2592000) return ` ${Math.floor(s / 86400)}d ago`;
-        if (s < 31536000) return ` ${Math.floor(s / 2592000)}mo ago`;
+        if (s < 3600) { return ` ${Math.max(1, Math.floor(s / 60))}m ago`; }
+        if (s < 86400) { return ` ${Math.floor(s / 3600)}h ago`; }
+        if (s < 2592000) { return ` ${Math.floor(s / 86400)}d ago`; }
+        if (s < 31536000) { return ` ${Math.floor(s / 2592000)}mo ago`; }
         return ` ${Math.floor(s / 31536000)}y ago`;
       };
 
@@ -799,7 +805,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         const sections = domainsHit.map(d => {
           const mems = results.filter(r => r.domain === d);
           const lines: string[] = [`[DOMAIN: ${d}]`];
-          if (summaries[d] && mems.length >= 2) lines.push(`Summary: ${summaries[d]}`);
+          if (summaries[d] && mems.length >= 2) { lines.push(`Summary: ${summaries[d]}`); }
           lines.push(...mems.map(fmt));
           return lines.join('\n');
         });
@@ -828,7 +834,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
             max_tokens: 100,
           }) as any;
           const blended = aiText(blend).trim();
-          if (blended) preamble = `[SYNTHESIS] ${blended}\n`;
+          if (blended) { preamble = `[SYNTHESIS] ${blended}\n`; }
         } catch {}
       }
 
@@ -869,7 +875,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         resultRows = rows.results ?? [];
       }
 
-      if (!resultRows.length) return 'No memories stored.';
+      if (!resultRows.length) { return 'No memories stored.'; }
       return resultRows.map((r: any) => {
         const sigmaMean = safeMeanSigma(r.sigma_diagonal);
         const ts = r.timestamp ? new Date(r.timestamp * 1000).toISOString().slice(0, 16) : '';
@@ -881,24 +887,24 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       const repair = args.repair === true;
       // Only ids up front; text etc. is loaded for orphans alone, at repair time.
       const rows = (await env.DB.prepare('SELECT id FROM memories ORDER BY rowid').all<{ id: string }>()).results ?? [];
-      if (!rows.length) return 'No memories found.';
+      if (!rows.length) { return 'No memories found.'; }
 
       // getByIds takes at most 20 ids. ~800 sequential calls took over 90 s at 15k memories, so
       // run them 10 at a time.
       const CHUNK = 20;
       const PARALLEL = 10;
       const chunks: string[][] = [];
-      for (let i = 0; i < rows.length; i += CHUNK) chunks.push(rows.slice(i, i + CHUNK).map(r => r.id));
+      for (let i = 0; i < rows.length; i += CHUNK) { chunks.push(rows.slice(i, i + CHUNK).map(r => r.id)); }
       const orphanIds: string[] = [];
       for (let i = 0; i < chunks.length; i += PARALLEL) {
         const results = await Promise.all(chunks.slice(i, i + PARALLEL).map(ids => (env.VECTORIZE as any).getByIds(ids)));
         results.forEach((vecResult, j) => {
           const foundIds = new Set((vecResult ?? []).map((v: any) => v.id));
-          for (const id of chunks[i + j]) if (!foundIds.has(id)) orphanIds.push(id);
+          for (const id of chunks[i + j]) { if (!foundIds.has(id)) { orphanIds.push(id); } }
         });
       }
 
-      if (!orphanIds.length) return `No orphans found. All ${rows.length} D1 rows have Vectorize vectors.`;
+      if (!orphanIds.length) { return `No orphans found. All ${rows.length} D1 rows have Vectorize vectors.`; }
 
       if (!repair) {
         return `Found ${orphanIds.length} orphans (D1 rows with no Vectorize vector) out of ${rows.length} total.\nFirst 5: ${orphanIds.slice(0, 5).join(', ')}\nCall with repair=true to re-embed and fix.`;
@@ -951,22 +957,22 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
 
       for (const line of lines) {
         const trimmed = line.trim();
-        if (!trimmed) continue;
+        if (!trimmed) { continue; }
 
         // Check if this line is a matching section header
         if (SECTION_PATTERNS.some(p => p.test(trimmed))) {
           inSection = true;
           // Infer memory type from section name
-          if (/preference|style|habit|always|never/i.test(trimmed)) sectionType = 'procedural';
-          else if (/belief|value|insight|principle/i.test(trimmed)) sectionType = 'semantic';
-          else sectionType = 'episodic';
+          if (/preference|style|habit|always|never/i.test(trimmed)) { sectionType = 'procedural'; }
+          else if (/belief|value|insight|principle/i.test(trimmed)) { sectionType = 'semantic'; }
+          else { sectionType = 'episodic'; }
           continue;
         }
 
         // Non-matching header resets section context
         if (/^#{1,3}\s/.test(trimmed)) { inSection = false; continue; }
 
-        if (!inSection) continue;
+        if (!inSection) { continue; }
 
         // Collect bullet points and numbered list items
         const bullet = trimmed.replace(/^[-*+•]\s+/, '').replace(/^\d+[.)]\s+/, '').trim();
@@ -975,7 +981,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         }
       }
 
-      if (!items.length) return 'No storable items found. Use headers like "## Key Learnings:", "## Decisions:", "## Problems Solved:" with bullet points underneath.';
+      if (!items.length) { return 'No storable items found. Use headers like "## Key Learnings:", "## Decisions:", "## Problems Solved:" with bullet points underneath.'; }
 
       // Embed + classify + store each item
       let stored = 0, skipped = 0;
@@ -996,7 +1002,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         const memType = item.type !== 'episodic' ? item.type : inferred;
         const { action } = await storeMemory(item.text, memType, domain, emotional_intensity, env, mu, project, clusterId);
         if (action === 'spawned') {
-          if (shouldUpdateCentroid(confident, memType)) await updateDomainCentroid(domain, mu, env, ctx).catch(() => {});
+          if (shouldUpdateCentroid(confident, memType)) { await updateDomainCentroid(domain, mu, env, ctx).catch(() => {}); }
           await commitMicroClusterAssignment(clusterId, isNewCluster, mu, env).catch(() => {});
           storedMus.push(mu);
           stored++;
@@ -1030,10 +1036,10 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
              : Promise.resolve({ results: [] as { id: string }[] }),
         ]);
         const score = new Map<string, number>();
-        for (const m of vec.matches ?? []) if ((m.score ?? 0) >= 0.7) score.set(m.id, m.score ?? 0);
-        for (const r of fts.results ?? []) if (!score.has(r.id)) score.set(r.id, 0.7);
+        for (const m of vec.matches ?? []) { if ((m.score ?? 0) >= 0.7) { score.set(m.id, m.score ?? 0); } }
+        for (const r of fts.results ?? []) { if (!score.has(r.id)) { score.set(r.id, 0.7); } }
         const top = [...score.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
-        if (!top.length) return `No memories found about "${query}".`;
+        if (!top.length) { return `No memories found about "${query}".`; }
         const found = await env.DB.prepare(
           `SELECT id, text, domain, memory_type, sigma_diagonal, access_count, contradiction_flag, timestamp
            FROM memories WHERE id IN (${top.map(() => '?').join(',')})${project ? " AND COALESCE(project, 'default') = ?" : ''}`
@@ -1059,7 +1065,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
        .all<TimelineRow>();
 
       const memories = (rows.results ?? []).reverse();
-      if (!memories.length) return domain ? `No memories in domain "${domain}".` : 'No memories found.';
+      if (!memories.length) { return domain ? `No memories in domain "${domain}".` : 'No memories found.'; }
 
       // Fetch supersede relations for these IDs in one query
       const ids = memories.map(m => m.id);
@@ -1086,7 +1092,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       for (const m of memories) {
         const d = new Date((m.timestamp ?? 0) * 1000);
         const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-        if (!groups.has(key)) groups.set(key, []);
+        if (!groups.has(key)) { groups.set(key, []); }
         groups.get(key)?.push(m);
       }
 
@@ -1125,7 +1131,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
         const hits = await env.VECTORIZE.query(Array.from(qvec), { topK: args.top_k ?? 5, returnValues: false, returnMetadata: 'none' });
         targetIds = (hits.matches ?? []).map(m => m.id);
       }
-      if (!targetIds.length) return 'No memories found.';
+      if (!targetIds.length) { return 'No memories found.'; }
 
       const placeholders = targetIds.map(() => '?').join(',');
       const mems = await env.DB.prepare(
@@ -1149,11 +1155,11 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
 
         // Verdict
         let verdict: string;
-        if (drift > 0.3) verdict = `strongly reinforced — confident belief`;
-        else if (drift > 0.15) verdict = `sharpening — belief gaining confidence`;
-        else if (drift > 0.05) verdict = `slightly reinforced`;
-        else if (drift < -0.1) verdict = `fading — belief losing confidence`;
-        else verdict = `stable — unchanged since storage`;
+        if (drift > 0.3) { verdict = `strongly reinforced — confident belief`; }
+        else if (drift > 0.15) { verdict = `sharpening — belief gaining confidence`; }
+        else if (drift > 0.05) { verdict = `slightly reinforced`; }
+        else if (drift < -0.1) { verdict = `fading — belief losing confidence`; }
+        else { verdict = `stable — unchanged since storage`; }
 
         const conf = currentSigma < 0.3 ? '●' : currentSigma < 0.5 ? '◑' : '○';
         lines.push(`**${conf} ${m.text.slice(0, 120)}**`);
@@ -1187,7 +1193,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       `).all<{ id: string; sigma_diagonal: string; timestamp: number; last_accessed: number; access_count: number }>();
 
       const bfRows = bfBatch.results ?? [];
-      if (!bfRows.length) return 'Backfill complete — all memories have sigma history.';
+      if (!bfRows.length) { return 'Backfill complete — all memories have sigma history.'; }
 
       const inserts: D1PreparedStatement[] = [];
       for (const row of bfRows) {
@@ -1263,12 +1269,12 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
           const rows = page.results ?? [];
           if (!rows.length) { lines.push('backfill complete'); break; }
           for (const r of rows) {
-            if (Date.now() >= deadline) break;
+            if (Date.now() >= deadline) { break; }
             lines.push(...await retireStaleCopies(
               { id: r.aid, text: r.atext, timestamp: r.ats, project: r.aproj },
               { id: r.bid, text: r.btext, timestamp: r.bts, project: r.bproj }, env, now, deadline));
             // A seed cut off by the deadline is redone on resume rather than skipped.
-            if (Date.now() < deadline) after = r.rid;
+            if (Date.now() < deadline) { after = r.rid; }
           }
         }
         lines.push(`next after=${after}`);
@@ -1288,7 +1294,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
               .bind(`${memId}%`).first<JudgeRow>()
           : await env.DB.prepare('SELECT id, text, timestamp, project, valid_to FROM memories WHERE id = ?')
               .bind(memId).first<JudgeRow>();
-        if (!single) return `Not found: ${memId}`;
+        if (!single) { return `Not found: ${memId}`; }
       }
 
       // Queue runs take batches of 20 until the time budget is spent, so the backlog drains in days
@@ -1296,7 +1302,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       const deadline = Date.now() + ((args.budget_ms as number) ?? 45_000);
       const seen = new Set<string>();
       const nextBatch = async (): Promise<JudgeRow[]> => {
-        if (single) return seen.size ? [] : [single];
+        if (single) { return seen.size ? [] : [single]; }
         // Process pending_judge queue first (near-misses queued at store time), oldest first, then contradiction_flag
         const pendingRows = await env.DB.prepare(
           `SELECT m.id, m.text, m.timestamp, m.project, m.valid_to FROM memory_relations mr
@@ -1322,11 +1328,11 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
 
       const results: string[] = [];
       let batch = await nextBatch();
-      if (!batch.length) return 'No pending judgements or flagged contradictions.';
+      if (!batch.length) { return 'No pending judgements or flagged contradictions.'; }
 
       while (batch.length) {
       for (const target of batch) {
-        if (Date.now() >= deadline) break;
+        if (Date.now() >= deadline) { break; }
         seen.add(target.id);
         // Find nearest neighbours via Vectorize (cosine) + FTS5 (keyword). Vectorize alone
         // misses topically-related-but-lexically-distant pairs — confirmed live 2026-07-07: a
@@ -1409,7 +1415,7 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
             `SELECT id FROM memory_relations WHERE relation_type != 'pending_judge'
              AND ((from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?))`
           ).bind(target.id, cand.id, cand.id, target.id).first();
-          if (existing) continue;
+          if (existing) { continue; }
 
           // LLM verdict — Llama 3.3 70B for reliability
           // Jev first (2026-10-09): on 120 pairs with known answers it scored 91% vs Llama 3.3 70B's 86%,
@@ -1498,20 +1504,20 @@ Return ONLY valid JSON: {"verdict":"supersedes|conflicts_with|extends|compatible
               .bind(Math.floor(Date.now() / 1000), direction.olderId).run();
             await env.DB.prepare('UPDATE memories SET contradiction_flag = 0 WHERE id = ?')
               .bind(direction.newerId).run();
-            if (direction.olderId === target.id) targetExpired = true;
+            if (direction.olderId === target.id) { targetExpired = true; }
             const [newerRow, olderRow] = direction.newerId === target.id ? [target, cand] : [cand, target];
             results.push(...await retireStaleCopies(newerRow, olderRow, env, now, deadline));
           }
 
           results.push(`${target.id.slice(0, 8)} → ${cand.id.slice(0, 8)}: ${relationType} (${(confidence * 100).toFixed(0)}%) — ${reason}`);
           // An expired target must not go on to expire its remaining candidates.
-          if (targetExpired) break;
+          if (targetExpired) { break; }
         }
-        if (failed) continue;
+        if (failed) { continue; }
         await clearQueue();
-        if (!targetExpired) await clearFlag();
+        if (!targetExpired) { await clearFlag(); }
       }
-      if (Date.now() >= deadline) break;
+      if (Date.now() >= deadline) { break; }
       batch = await nextBatch();
       }
 
@@ -1549,18 +1555,18 @@ Return ONLY valid JSON: {"verdict":"supersedes|conflicts_with|extends|compatible
           let s: number;
           try { s = meanSigma(deserializeSigma(r.sigma_diagonal)); } catch { s = 1; }
           totalSigma += s;
-          if (s < 0.3) sharp++;
-          else if (s < 0.8) medium++;
-          else if (s < 1.8) fuzzy++;
-          else prunable++;
+          if (s < 0.3) { sharp++; }
+          else if (s < 0.8) { medium++; }
+          else if (s < 1.8) { fuzzy++; }
+          else { prunable++; }
 
-          if (r.access_count > 50) hot++;
-          else if (r.access_count > 0) warm++;
-          else cold++;
+          if (r.access_count > 50) { hot++; }
+          else if (r.access_count > 0) { warm++; }
+          else { cold++; }
 
-          if (r.contradiction_flag) contradictions++;
+          if (r.contradiction_flag) { contradictions++; }
         }
-        if (page.length < PAGE) break;
+        if (page.length < PAGE) { break; }
         after = page[page.length - 1].rid;
       }
 
@@ -1569,11 +1575,11 @@ Return ONLY valid JSON: {"verdict":"supersedes|conflicts_with|extends|compatible
       try {
         const anchorRows = await env.DB.prepare('SELECT name FROM domain_anchors').all<{ name: string }>();
         const anchorNames = (anchorRows.results ?? []).map(r => r.name);
-        if (anchorNames.length) anchorLine = `Anchors: ${anchorNames.length} domains discovered — ${anchorNames.join(', ')}`;
+        if (anchorNames.length) { anchorLine = `Anchors: ${anchorNames.length} domains discovered — ${anchorNames.join(', ')}`; }
       } catch {}
 
-      if (total === 0) return `No memories stored.
-${anchorLine}`;
+      if (total === 0) { return `No memories stored.
+${anchorLine}`; }
 
       const avgSigma = (totalSigma / total).toFixed(4);
       const domainLines = Object.entries(byDomain).sort((a, b) => b[1] - a[1])
@@ -1596,7 +1602,7 @@ ${anchorLine}`;
       const row = await env.DB.prepare(
         'SELECT text, domain, memory_type, timestamp FROM memories WHERE id = ?'
       ).bind(args.id).first<{ text: string; domain: string; memory_type: string; timestamp: number }>();
-      if (!row) return `Not found: ${args.id}`;
+      if (!row) { return `Not found: ${args.id}`; }
 
       // Archive to R2 before hard-delete, same shape/convention as cron.ts consolidateColdMemories,
       // so all deletion paths leave a consistent undo/audit trail. Never block the delete on this.
@@ -1632,7 +1638,7 @@ ${anchorLine}`;
       const existing = await env.DB.prepare(
         'SELECT sigma_diagonal, memory_type, domain, project FROM memories WHERE id = ?'
       ).bind(args.id).first<{ sigma_diagonal: string; memory_type: string; domain: string; project: string }>();
-      if (!existing) return `Not found: ${args.id}`;
+      if (!existing) { return `Not found: ${args.id}`; }
 
       const mu = await embed(args.text, env);
       const now = Math.floor(Date.now() / 1000);
@@ -1660,12 +1666,12 @@ ${anchorLine}`;
         .split(/\s*\|\s*/)
         .filter(line => {
           const t = line.trim();
-          if (t.length < 25) return false;
-          if (isInjectedSegment(t)) return false;
-          if (/https?:\/\//.test(t)) return false;
-          if (/^\/Users|^\/home|^[A-Z]:\\/.test(t)) return false;
-          if (/\.(csv|jsonl|pdf|png|jpg|jpeg|js|ts|md|json|txt|py|sh|sql|ipynb)\b/i.test(t)) return false;
-          if (/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/.test(t)) return false;
+          if (t.length < 25) { return false; }
+          if (isInjectedSegment(t)) { return false; }
+          if (/https?:\/\//.test(t)) { return false; }
+          if (/^\/Users|^\/home|^[A-Z]:\\/.test(t)) { return false; }
+          if (/\.(csv|jsonl|pdf|png|jpg|jpeg|js|ts|md|json|txt|py|sh|sql|ipynb)\b/i.test(t)) { return false; }
+          if (/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}/.test(t)) { return false; }
           return true;
         })
         .join(' | ')
@@ -1730,17 +1736,17 @@ ${anchorLine}`;
         // Filter out obvious garbage before embedding
         cleanFacts = facts.slice(0, 12).map(f => ({ ...f, text: stripRelativeAge(f.text ?? '') })).filter(f => {
           const t = (f.text ?? '').trim();
-          if (t.length < 20) return false;
-          if (t.startsWith('{') || t.startsWith('[')) return false;
-          if (/^here are/i.test(t) || /^extracted/i.test(t)) return false;
-          if (t.split(' ').length < 4) return false;
-          if (isJunkFact(t)) return false;
+          if (t.length < 20) { return false; }
+          if (t.startsWith('{') || t.startsWith('[')) { return false; }
+          if (/^here are/i.test(t) || /^extracted/i.test(t)) { return false; }
+          if (t.split(' ').length < 4) { return false; }
+          if (isJunkFact(t)) { return false; }
           return true;
         });
 
         factMus = await batchEmbed(cleanFacts.map(f => f.text ?? ''), env);
       } catch (e) {
-        if (!(e instanceof QuotaExceededError)) throw e;
+        if (!(e instanceof QuotaExceededError)) { throw e; }
         await ensurePendingIngestTable(env);
         const id = crypto.randomUUID();
         await env.DB.prepare(
@@ -1763,7 +1769,7 @@ ${anchorLine}`;
           const sim = dotProduct(Array.from(mu), Array.from(prev));
           return sim > 0.92;
         });
-        if (tooSimilar) continue;
+        if (tooSimilar) { continue; }
 
         const { domain, confident } = await classifyDomainForStore(text, env, mu);
         const { clusterId, isNew: isNewCluster } = await assignMicroCluster(mu, env);
@@ -1773,7 +1779,7 @@ ${anchorLine}`;
         const memory_type = llmType ?? inferredType;
         const { action } = await storeMemory(text, memory_type, domain, emotional_intensity, env, mu, args.project ?? 'default', clusterId);
         if (action === 'spawned') {
-          if (shouldUpdateCentroid(confident, memory_type)) await updateDomainCentroid(domain, mu, env, ctx).catch(() => {});
+          if (shouldUpdateCentroid(confident, memory_type)) { await updateDomainCentroid(domain, mu, env, ctx).catch(() => {}); }
           await commitMicroClusterAssignment(clusterId, isNewCluster, mu, env).catch(() => {});
           storedMus.push(mu);
           spawnedTexts.push(text);
@@ -1827,13 +1833,13 @@ ${anchorLine}`;
         conditions.push('project = ?');
         params.push(args.project);
       }
-      if (conditions.length === 0) return 'Invalid pattern: at least one of pattern/project is required.';
+      if (conditions.length === 0) { return 'Invalid pattern: at least one of pattern/project is required.'; }
       const rows = await env.DB.prepare(
         `SELECT id, text, domain, memory_type, timestamp FROM memories WHERE ${conditions.join(' AND ')}`
       ).bind(...params).all<{ id: string; text: string; domain: string; memory_type: string; timestamp: number }>();
       const matched = rows.results ?? [];
       const ids = matched.map(r => r.id);
-      if (!ids.length) return 'No memories matched pattern.';
+      if (!ids.length) { return 'No memories matched pattern.'; }
 
       // Archive each matched memory to R2 before hard-delete, same shape/convention as
       // cron.ts consolidateColdMemories. Archival failures never block the delete.
@@ -1894,7 +1900,7 @@ ${anchorLine}`;
       // Group by text, choose a keeper per group, mark the rest for deletion.
       const groups = new Map<string, typeof dupRows.results>();
       for (const r of dupRows.results ?? []) {
-        if (!groups.has(r.text)) groups.set(r.text, []);
+        if (!groups.has(r.text)) { groups.set(r.text, []); }
         groups.get(r.text)?.push(r);
       }
       const meanSig = (s: string) => {
@@ -1908,7 +1914,7 @@ ${anchorLine}`;
           || (meanSig(a.sigma_diagonal) - meanSig(b.sigma_diagonal))
           || (a.timestamp - b.timestamp)
         )[0];
-        for (const r of rows) if (r.id !== keeper.id) deleteIds.push(r.id);
+        for (const r of rows) { if (r.id !== keeper.id) { deleteIds.push(r.id); } }
       }
 
       if (dryRun) {
@@ -1993,7 +1999,7 @@ Example: ["tool:GLM-4.7-flash","concept:spreading activation"]`;
         const raw = aiText(result, 'array').trim();
         try {
           const match = raw.match(/\[[\s\S]*\]/);
-          if (!match) return { raw, entities: [], parseError: '' };
+          if (!match) { return { raw, entities: [], parseError: '' }; }
           const parsed = JSON.parse(match[0]);
           // Validate shape here, not `as string[]` — a cast is compile-time only and
           // doesn't stop the model from emitting the old array-of-arrays form, numbers,
@@ -2047,7 +2053,7 @@ Example: ["tool:GLM-4.7-flash","concept:spreading activation"]`;
         for (const ent of extractions[i].entities) {
           const [type, ...nameParts] = ent.split(':');
           const name = nameParts.join(':').trim();
-          if (!type || !name) continue;
+          if (!type || !name) { continue; }
           const entId = `ent_${type}_${name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}`;
           dbOps.push(
             env.DB.prepare(`INSERT OR IGNORE INTO entity_nodes (id, type, canonical_name, last_seen) VALUES (?,?,?,?)`)
@@ -2062,7 +2068,7 @@ Example: ["tool:GLM-4.7-flash","concept:spreading activation"]`;
           );
         }
       }
-      if (dbOps.length > 0) await env.DB.batch(dbOps);
+      if (dbOps.length > 0) { await env.DB.batch(dbOps); }
 
       await env.KV.put('ENTITY_BUILD_OFFSET', String(offset + BATCH));
       const total = await env.DB.prepare('SELECT COUNT(*) as n FROM memories').first<{n:number}>();

@@ -419,6 +419,6 @@ describe('serializeSigma / deserializeSigma', () => {
   it('round-trip preserves identity: deserialize(serialize(x)) == x', () => {
     const x = new Float32Array([0.42, 0.13, 0.77]);
     const rt = deserializeSigma(serializeSigma(x));
-    for (let i = 0; i < x.length; i++) expect(rt[i]).toBeCloseTo(x[i], 5);
+    for (let i = 0; i < x.length; i++) { expect(rt[i]).toBeCloseTo(x[i], 5); }
   });
 });

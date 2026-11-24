@@ -159,7 +159,7 @@ describe('callAI — quota-error detection', () => {
     let callCount = 0;
     const { env, kv } = makeFakeEnv(async () => {
       callCount++;
-      if (callCount < 2) throw CAPACITY_ERR;
+      if (callCount < 2) { throw CAPACITY_ERR; }
       return { response: 'recovered' };
     });
     const result = await callAI(env, 'model', {}, { retries: 2 });
@@ -176,7 +176,7 @@ describe('callAI — non-quota errors retry unchanged when retries is set', () =
     let callCount = 0;
     const { env } = makeFakeEnv(async () => {
       callCount++;
-      if (callCount < 3) throw GENERIC_ERR;
+      if (callCount < 3) { throw GENERIC_ERR; }
       return { response: 'third time lucky' };
     });
     const result = await callAI(env, 'model', {}, { retries: 2 });

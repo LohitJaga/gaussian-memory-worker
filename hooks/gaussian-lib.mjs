@@ -2,10 +2,10 @@
 // Node port of the logic previously spread across the bash hooks — one codebase,
 // no jq/curl/awk/sed/perl/python dependencies, runs the same on
 // zsh/bash/WSL/PowerShell/cmd because the harness invokes `node <path>`.
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
-import { execFileSync } from 'child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 
 export const HOME = os.homedir();
 
@@ -34,7 +34,7 @@ const SECRET_PATTERNS = [
 
 export function redact(text) {
   let out = String(text ?? '');
-  for (const [re, sub] of SECRET_PATTERNS) out = out.replace(re, sub);
+  for (const [re, sub] of SECRET_PATTERNS) { out = out.replace(re, sub); }
   return out;
 }
 
@@ -50,10 +50,10 @@ export function loadEnv() {
       const txt = fs.readFileSync(path.join(HOME, '.gaussian-memory-env'), 'utf8');
       for (const line of txt.split('\n')) {
         const m = line.match(/^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);
-        if (!m) continue;
+        if (!m) { continue; }
         const val = m[2].replace(/^["']|["']$/g, '');
-        if (m[1] === 'GAUSSIAN_WORKER_URL' && !worker) worker = val;
-        if (m[1] === 'GAUSSIAN_AUTH_TOKEN' && !token) token = val;
+        if (m[1] === 'GAUSSIAN_WORKER_URL' && !worker) { worker = val; }
+        if (m[1] === 'GAUSSIAN_AUTH_TOKEN' && !token) { token = val; }
       }
     } catch { /* no env file — caller handles empty worker */ }
   }
@@ -62,7 +62,7 @@ export function loadEnv() {
 
 export async function readStdin() {
   const chunks = [];
-  try { for await (const c of process.stdin) chunks.push(c); } catch { /* no stdin */ }
+  try { for await (const c of process.stdin) { chunks.push(c);  }} catch { /* no stdin */ }
   return Buffer.concat(chunks).toString('utf8');
 }
 
@@ -75,7 +75,7 @@ export function detectProject(cwd = process.cwd(), home = HOME) {
   try {
     const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (root) return projectSlug(path.posix.basename(root));
+    if (root) { return projectSlug(path.posix.basename(root)); }
   } catch { /* not a git repo */ }
   const norm = (p) => {
     const n = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
@@ -88,10 +88,10 @@ export function detectProject(cwd = process.cwd(), home = HOME) {
     let bestLen = 0;
     for (const [key, name] of Object.entries(map)) {
       const k = norm(key);
-      if (!k || typeof name !== 'string' || !name.trim()) continue;
+      if (!k || typeof name !== 'string' || !name.trim()) { continue; }
       if ((dir === k || dir.endsWith(k.startsWith('/') ? k : `/${k}`)) && k.length > bestLen) { best = name.trim(); bestLen = k.length; }
     }
-    if (best) return best;
+    if (best) { return best; }
   } catch { /* no map file */ }
   return 'default';
 }
@@ -118,7 +118,7 @@ export function buildQueries(prompt, project, prevTurn = '') {
     q1 = prompt;
   }
   const content = contentWords(prompt).slice(-6);
-  if (project === 'default' || !content.length) return { q1, q2: null, q3: null };
+  if (project === 'default' || !content.length) { return { q1, q2: null, q3: null }; }
   const prev = contentWords(prevTurn).slice(-6);
   return {
     q1,
@@ -138,7 +138,7 @@ export function mergeResults(r1, ambient = []) {
   // Near-dup key: memory text after the confidence marker (● ◑ ○), first 80 chars.
   const textKey = (l) => { const m = l.match(/[●◑○]\s(.*)/); return m ? m[1].slice(0, 80) : l; };
   const seen = new Set();
-  const take = (l) => { const k = textKey(l); if (seen.has(k)) return false; seen.add(k); return true; };
+  const take = (l) => { const k = textKey(l); if (seen.has(k)) { return false;  }seen.add(k); return true; };
   const merged = linesOf(r1).filter(take);
   const floor = merged.length ? 0.9 * scoreOf(merged[0]) : Infinity;
   for (const r of ambient) {
@@ -163,9 +163,9 @@ export async function callToolStatus(worker, token, name, args, timeoutMs = 5000
       body: JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
       signal: ac.signal,
     });
-    if (!res.ok) return { ok: false, text: '' };
+    if (!res.ok) { return { ok: false, text: '' }; }
     const json = await res.json();
-    if (json.error) return { ok: false, text: '' };
+    if (json.error) { return { ok: false, text: '' }; }
     return { ok: true, text: json?.result?.content?.[0]?.text || '' };
   } catch {
     return { ok: false, text: '' };
@@ -190,7 +190,7 @@ export async function sessionStore({ input, stateDir, worker, token, sessionKeys
   try { data = JSON.parse(input); } catch { return; }
   let sessionId = '';
   for (const k of sessionKeys) { if (data[k]) { sessionId = data[k]; break; } }
-  if (!sessionId) return;
+  if (!sessionId) { return; }
 
   try { fs.mkdirSync(stateDir, { recursive: true }); } catch { return; }
 
@@ -205,33 +205,34 @@ export async function sessionStore({ input, stateDir, worker, token, sessionKeys
       }
     } catch { /* lock vanished */ }
   }
-  if (!acquired) return;
+  if (!acquired) { return; }
 
   try {
     // The session's own cwd when the payload carries one: a Codex catch-up sweep stores
     // earlier sessions from wherever the new session started.
     const project = detectProject(data.cwd || undefined);
     const transcriptPath = data.transcript_path || '';
-    if (!transcriptPath || !fs.existsSync(transcriptPath)) return;
+    if (!transcriptPath || !fs.existsSync(transcriptPath)) { return; }
 
     const offsetFile = path.join(stateDir, `offset_${sessionId}`);
     const fileSize = fs.statSync(transcriptPath).size;
     let lastOffset = 0;
-    try { const v = parseInt(String(fs.readFileSync(offsetFile, 'utf8')).trim(), 10); if (Number.isFinite(v)) lastOffset = v; } catch { /* no offset yet */ }
-    if (lastOffset > fileSize) lastOffset = 0; // transcript rotated/shrank
+    try { const v = parseInt(String(fs.readFileSync(offsetFile, 'utf8')).trim(), 10); if (Number.isFinite(v)) { lastOffset = v;  }} catch { /* no offset yet */ }
+    if (lastOffset > fileSize) { lastOffset = 0; // transcript rotated/shrank
+}
     // Gate on parsed user/assistant text, not raw bytes: tool output grows the transcript by
     // kilobytes per turn and used to trigger an extraction (and session summary) every Stop.
     // Raw bytes always exceed parsed chars, so the byte check is only a cheap pre-filter.
-    if (fileSize < lastOffset + MIN_NEW_CHARS) return;
+    if (fileSize < lastOffset + MIN_NEW_CHARS) { return; }
 
     const fullLog = parseTranscript(transcriptPath, lastOffset);
-    if (!fullLog || fullLog.length < MIN_NEW_CHARS) return;
+    if (!fullLog || fullLog.length < MIN_NEW_CHARS) { return; }
     const log = tailTurns(fullLog, 30000);
 
     // Extraction is an LLM pass over up to 30k chars and routinely takes ~20s; a shorter
     // timeout aborts the request, so the offset is never committed and nothing is stored.
     const { ok } = await callToolStatus(worker, token, 'memory_extract_and_store', { log_text: log, project }, 60000, 99);
-    if (ok) fs.writeFileSync(offsetFile, String(fileSize));
+    if (ok) { fs.writeFileSync(offsetFile, String(fileSize)); }
 
     if (syncClaudeMd) {
       const claudeMd = path.join(HOME, '.claude', 'CLAUDE.md');
@@ -250,7 +251,7 @@ export async function sessionStore({ input, stateDir, worker, token, sessionKeys
 // Last `max` chars of a ' | '-joined log, starting at a turn label so the server never sees a
 // half turn (a leading fragment can't be matched against its label).
 export function tailTurns(log, max) {
-  if (log.length <= max) return log;
+  if (log.length <= max) { return log; }
   const tail = log.slice(-max);
   const i = tail.search(/\[(User|Assistant)\]:/);
   return i > 0 ? tail.slice(i) : tail;
@@ -282,8 +283,8 @@ export function parseTranscript(transcriptPath, offset) {
   const clean = (text) => text.replace(reminder, '').split('\n')
     .filter(l => !memoryLine.test(l.trim()) && !headerLine.test(l.trim())).join('\n').trim();
   for (const line of slice.split('\n')) {
-    if (out.length >= 300) break;
-    if (!line.trim()) continue;
+    if (out.length >= 300) { break; }
+    if (!line.trim()) { continue; }
     let e;
     try { e = JSON.parse(line); } catch { continue; }
     // Codex: only real user/assistant messages; developer/system turns are harness
@@ -292,7 +293,7 @@ export function parseTranscript(transcriptPath, offset) {
     let codex = false;
     if (e.type === 'response_item') {
       const p = e.payload || {};
-      if (p.type !== 'message' || (p.role !== 'user' && p.role !== 'assistant')) continue;
+      if (p.type !== 'message' || (p.role !== 'user' && p.role !== 'assistant')) { continue; }
       e = { role: p.role, message: { content: p.content } };
       codex = true;
     } else if (e.type && e.payload) {
@@ -300,23 +301,23 @@ export function parseTranscript(transcriptPath, offset) {
     } else if (e.type !== undefined && ((e.type !== 'user' && e.type !== 'assistant') || e.isMeta)) {
       continue; // Claude Code bookkeeping: api-request-blob, attachment, system, meta user turns
     }
-    const role = e.role || (e.message && e.message.role) || '';
-    if (role !== 'user' && role !== 'assistant') continue;
+    const role = e.role || (e.message?.role) || '';
+    if (role !== 'user' && role !== 'assistant') { continue; }
     const label = role === 'user' ? 'User' : 'Assistant';
     const raw = e.message?.content ?? '';
     const content = typeof raw === 'string' ? clean(raw) : raw;
     if (typeof content === 'string') {
-      if (content.length > 25 && content !== '[REDACTED]') out.push(`[${label}]: ${redact(content).slice(0, 300)}`);
+      if (content.length > 25 && content !== '[REDACTED]') { out.push(`[${label}]: ${redact(content).slice(0, 300)}`); }
     } else if (Array.isArray(content)) {
       for (const c of content) {
-        if (!c || typeof c !== 'object' || !['text', 'input_text', 'output_text'].includes(c.type)) continue;
+        if (!c || typeof c !== 'object' || !['text', 'input_text', 'output_text'].includes(c.type)) { continue; }
         const text = clean((c.text || '').trim());
-        if (text.length < 25 || text === '[REDACTED]') continue;
-        if (codex && role === 'user' && codexInjected.test(text)) continue;
-        if (skipHead.test(text)) continue;
-        if (text.startsWith('```') && (text.split('\n').length - 1) > 3) continue;
-        if (barePath.test(text)) continue;
-        if (bareFile.test(text)) continue;
+        if (text.length < 25 || text === '[REDACTED]') { continue; }
+        if (codex && role === 'user' && codexInjected.test(text)) { continue; }
+        if (skipHead.test(text)) { continue; }
+        if (text.startsWith('```') && (text.split('\n').length - 1) > 3) { continue; }
+        if (barePath.test(text)) { continue; }
+        if (bareFile.test(text)) { continue; }
         out.push(`[${label}]: ${redact(text).slice(0, 400)}`);
       }
     }

@@ -24,7 +24,7 @@ const JSON_HEADERS = {
 function timingSafeEqualStr(a: string, b: string): boolean {
   const bufA = new TextEncoder().encode(a);
   const bufB = new TextEncoder().encode(b);
-  if (bufA.byteLength !== bufB.byteLength) return false;
+  if (bufA.byteLength !== bufB.byteLength) { return false; }
   return crypto.subtle.timingSafeEqual(bufA, bufB);
 }
 
@@ -66,7 +66,7 @@ export default {
         return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: JSON_HEADERS });
       }
       const body: { clear?: boolean; seeds: { name: string; text: string }[] } = await request.json();
-      if (body.clear) await env.DB.prepare('DELETE FROM domain_anchors').run();
+      if (body.clear) { await env.DB.prepare('DELETE FROM domain_anchors').run(); }
       const results: string[] = [];
       for (const seed of body.seeds) {
         try {
@@ -170,7 +170,7 @@ export default {
     // Bench-only manual trigger for the nightly expansion sync (fills memories_exp_fts gaps now
     // instead of waiting for cron). Touches memories_exp_fts only.
     if (url.pathname === '/bench/sync-expansions') {
-      const limit = Math.min(500, Number((body ?? {}).limit) || 100);
+      const limit = Math.min(500, Number(body?.limit) || 100);
       try {
         return new Response(JSON.stringify(await syncExpansions(env, limit)), { headers: JSON_HEADERS });
       } catch (e: any) {
@@ -313,7 +313,7 @@ export default {
     };
     await run('pruneJunk', () => pruneJunkMemories(env));
     await run('consolidateCold', () => consolidateColdMemories(env));
-    if (env.NIGHTLY_DECAY === 'on') await run('updateDecay', () => updateDecay(env));
+    if (env.NIGHTLY_DECAY === 'on') { await run('updateDecay', () => updateDecay(env)); }
     await run('dedupeRecent', () => deduplicateRecentMemories(env));
     await run('dedupeCold', () => deduplicateColdMemories(env));
     await run('cleanupSingletons', () => cleanupSingletons(env, 3));

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 // UserPromptSubmit hook — parallel multi-query contextual retrieval + CLAUDE.md bootstrap.
 // Identity/working-style is handled by CLAUDE.md; this injects dynamic episodic context only.
-import fs from 'fs';
-import path from 'path';
-import crypto from 'crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { HOME, loadEnv, readStdin, detectProject, callTool, buildQueries, mergeResults } from './gaussian-lib.mjs';
 
 const input = await readStdin();
 let prompt = '';
 let transcriptPath = '';
 try { const j = JSON.parse(input); prompt = String(j.prompt || ''); transcriptPath = String(j.transcript_path || ''); } catch { /* not JSON */ }
-if (!prompt) process.exit(0);
+if (!prompt) { process.exit(0); }
 
 // End of the previous assistant reply, so vague prompts ("this", "that thing") resolve against the
 // conversation. Reads only the transcript's tail. Handles Claude Code (type: assistant) and Codex
@@ -28,9 +28,9 @@ function previousAssistantTurn(file) {
       let o; try { o = JSON.parse(line); } catch { continue; }
       const blocks = o?.type === 'assistant' ? o.message?.content
         : o?.type === 'response_item' && o.payload?.role === 'assistant' ? o.payload.content : null;
-      if (!Array.isArray(blocks)) continue;
+      if (!Array.isArray(blocks)) { continue; }
       const text = blocks.filter(b => b?.type === 'text' || b?.type === 'output_text').map(b => b.text || '').join('\n').trim();
-      if (text) return text.slice(-600);
+      if (text) { return text.slice(-600); }
     }
   } catch { /* no transcript */ }
   return '';
@@ -38,7 +38,7 @@ function previousAssistantTurn(file) {
 const prevTurn = transcriptPath ? previousAssistantTurn(transcriptPath) : '';
 
 const { worker, token } = loadEnv();
-if (!worker) process.exit(0);
+if (!worker) { process.exit(0); }
 
 // --codex: same retrieval for Codex. Receipts go under ~/.codex, and the CLAUDE.md
 // bootstrap is skipped since Codex reads AGENTS.md instead.
@@ -101,7 +101,7 @@ let merged = mergeResults(r1, [r2, r3]);
 
 let sessionCount = 0;
 merged = merged.filter(l => {
-  if (/\/session\)/.test(l)) { sessionCount++; if (sessionCount > 3) return false; }
+  if (/\/session\)/.test(l)) { sessionCount++; if (sessionCount > 3) { return false;  }}
   return true;
 });
 merged = merged.slice(0, 12);
@@ -149,7 +149,7 @@ try {
     memories,
   };
   fs.mkdirSync(path.dirname(receiptFile), { recursive: true });
-  fs.appendFileSync(receiptFile, JSON.stringify(receipt) + '\n');
+  fs.appendFileSync(receiptFile, `${JSON.stringify(receipt)}\n`);
 
 } catch { /* receipts are best-effort */ }
 

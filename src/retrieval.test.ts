@@ -18,7 +18,7 @@ import { handleToolCall } from './tools';
 // Map.get() is typed as T | undefined; these tests assert the key was just inserted,
 // so a thrown error here means the test setup itself is wrong, not a null-safety gap.
 function must<T>(v: T | undefined): T {
-  if (v === undefined) throw new Error('expected map entry to be present');
+  if (v === undefined) { throw new Error('expected map entry to be present'); }
   return v;
 }
 
@@ -454,7 +454,7 @@ function makeEnv(rows: Row[]) {
       get args() { return args; },
       bind(...a: unknown[]) { args = a; return s; },
       async all() {
-        if (/FROM memories WHERE id IN/.test(sql)) return { results: [...store.values()].filter(r => args.includes(r.id)).map(r => ({ ...r })) };
+        if (/FROM memories WHERE id IN/.test(sql)) { return { results: [...store.values()].filter(r => args.includes(r.id)).map(r => ({ ...r })) }; }
         return { results: [] };
       },
       async first() { return null; },
@@ -467,7 +467,7 @@ function makeEnv(rows: Row[]) {
       prepare: vi.fn(stmt),
       batch: vi.fn(async (stmts: ReturnType<typeof stmt>[]) => {
         for (const st of stmts) {
-          if (!st.sql.startsWith('UPDATE memories SET last_accessed')) continue;
+          if (!st.sql.startsWith('UPDATE memories SET last_accessed')) { continue; }
           const [ts, sigma, id] = st.args as [number, string, string];
           const r = store.get(id);
           if (r) { r.last_accessed = ts; r.access_count += 1; r.sigma_diagonal = sigma; }

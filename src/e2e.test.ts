@@ -74,10 +74,10 @@ function call(name: string, args: Record<string, unknown> = {}, timeoutMs = 20_0
       client.close();
       try {
         const json = JSON.parse(data);
-        if (json.error) return reject(new Error(`Worker error: ${JSON.stringify(json.error)}`));
+        if (json.error) { return reject(new Error(`Worker error: ${JSON.stringify(json.error)}`)); }
         const content = json.result?.content;
-        if (Array.isArray(content) && content[0]?.text) return resolve(content[0].text as string);
-        if (typeof json.result === 'string') return resolve(json.result);
+        if (Array.isArray(content) && content[0]?.text) { return resolve(content[0].text as string); }
+        if (typeof json.result === 'string') { return resolve(json.result); }
         resolve(JSON.stringify(json.result));
       } catch (_e) {
         reject(new Error(`JSON parse failed: ${data.slice(0, 200)}`));
@@ -101,9 +101,9 @@ async function pollUntilFound(
   let lastResult = '';
   while (Date.now() < deadline) {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) break;
+    if (remaining <= 0) { break; }
     lastResult = await call('memory_retrieve', { query, project: TEST_PROJECT, strict_project: true, top_k: 10 }, Math.min(10_000, remaining));
-    if (lastResult.includes(expectedSnippet)) return lastResult;
+    if (lastResult.includes(expectedSnippet)) { return lastResult; }
     await new Promise(r => setTimeout(r, intervalMs));
   }
   throw new Error(
@@ -127,11 +127,11 @@ async function pollUntilFound(
 // already does.
 async function findLatestMemoryId(domain: string, attempts = 2, delayMs = 2000): Promise<string> {
   for (let i = 0; i < attempts; i++) {
-    if (i > 0) await new Promise(r => setTimeout(r, delayMs));
+    if (i > 0) { await new Promise(r => setTimeout(r, delayMs)); }
     const result = await call('memory_list', { domain, limit: 1 });
     const line = result.split('\n')[0];
     const match = line?.match(/^\[([a-f0-9-]+)\]/);
-    if (match) return match[1];
+    if (match) { return match[1]; }
   }
   throw new Error(`Could not find any memory in domain "${domain}" after ${attempts} attempts`);
 }
@@ -141,7 +141,7 @@ async function findLatestMemoryId(domain: string, attempts = 2, delayMs = 2000):
 // memory_auto_store, which doesn't take a domain param and auto-classifies instead.
 function parseDomainFromStoreResponse(response: string): string {
   const match = response.match(/\(([a-z0-9-]+)\/\w+, id=/);
-  if (!match) throw new Error(`Could not parse domain from store response: ${response}`);
+  if (!match) { throw new Error(`Could not parse domain from store response: ${response}`); }
   return match[1];
 }
 
@@ -157,12 +157,13 @@ describeE2E('E2E: store → retrieve → sigma → dedup → decay', () => {
   let textCId = '';
 
   beforeAll(async () => {
-    if (!WORKER_URL) return; // describe.skip still runs hooks in some Vitest versions
+    if (!WORKER_URL) { return; // describe.skip still runs hooks in some Vitest versions
+}
     await call('memory_bulk_delete', { pattern: `%[E2E-%` }).catch(() => {});
   }, 30_000);
 
   afterAll(async () => {
-    if (!WORKER_URL) return;
+    if (!WORKER_URL) { return; }
     // project (exact match), NOT pattern — memory_extract_and_store and memory_store_diff both
     // LLM-rewrite/paraphrase their input, so the stored text may not retain any literal
     // substring from TEST_PREFIX, making pattern-based cleanup silently miss it. Every store

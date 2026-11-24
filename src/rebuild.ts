@@ -60,7 +60,7 @@ const SEED_BATCH = 300; // matches COMMIT_BATCH's chunking scale
 
 async function loadState(env: Env): Promise<RebuildState | null> {
   const raw = await env.KV.get(STATE_KEY);
-  if (!raw) return null;
+  if (!raw) { return null; }
   try { return JSON.parse(raw) as RebuildState; } catch { return null; }
 }
 
@@ -97,7 +97,7 @@ async function fetchVectors(ids: string[], texts: string[], env: Env): Promise<n
   // stricter than upsert/deleteByIds, which allow much larger batches.
   for (let i = 0; i < ids.length; i += 20) {
     const vecs = await env.VECTORIZE.getByIds(ids.slice(i, i + 20));
-    for (const v of vecs ?? []) found.set(v.id, normalize(Array.from(v.values as number[])));
+    for (const v of vecs ?? []) { found.set(v.id, normalize(Array.from(v.values as number[]))); }
   }
   const missing = ids.map((id, i) => (found.has(id) ? -1 : i)).filter(i => i >= 0);
   if (missing.length) {
@@ -141,7 +141,7 @@ export async function rebuildDomainsStep(args: any, env: Env): Promise<string> {
     }
   }
 
-  if (targeted) return targetedStep(env);
+  if (targeted) { return targetedStep(env); }
 
   // Fresh full rebuild
   await dropScratchTables(env);
@@ -388,7 +388,7 @@ async function nameStep(state: RebuildState, env: Env): Promise<string> {
 
     const suggested = (await nameCluster(texts, taken, env)) ?? deriveAnchorName(texts[0] ?? '');
     let name = suggested;
-    for (let n = 2; taken.includes(name); n++) name = `${suggested.slice(0, 37)}-${n}`;
+    for (let n = 2; taken.includes(name); n++) { name = `${suggested.slice(0, 37)}-${n}`; }
     taken.push(name);
     await env.DB.prepare('UPDATE rebuild_finals SET name = ? WHERE idx = ?').bind(name, idx).run();
   }
@@ -403,12 +403,12 @@ async function commitStep(state: RebuildState, env: Env): Promise<string> {
   const finals = await env.DB.prepare('SELECT idx, sum, count, name FROM rebuild_finals')
     .all<{ idx: number; sum: string; count: number; name: string | null }>();
   const nameByFinal = new Map<number, string>();
-  for (const f of finals.results ?? []) nameByFinal.set(f.idx, f.name ?? 'general');
+  for (const f of finals.results ?? []) { nameByFinal.set(f.idx, f.name ?? 'general'); }
 
   if (!state.anchorsWritten) {
     await env.DB.prepare('DELETE FROM domain_anchors').run();
     for (const f of finals.results ?? []) {
-      if (!f.name) continue;
+      if (!f.name) { continue; }
       await env.DB.prepare(
         'INSERT OR REPLACE INTO domain_anchors (name, embedding, memory_count, last_summarized_count) VALUES (?, ?, ?, 0)'
       ).bind(f.name, JSON.stringify(normalize(JSON.parse(f.sum) as number[])), f.count).run();
@@ -444,7 +444,7 @@ async function commitStep(state: RebuildState, env: Env): Promise<string> {
   }
   // Outliers land in 'general'; the nightly classifier's cursor may already be past them.
   const generalRids = batch.filter(r => domainFor(r.f) === 'general' && r.rid != null).map(r => r.rid as number);
-  if (generalRids.length) await markGeneralDirty(env, Math.min(...generalRids));
+  if (generalRids.length) { await markGeneralDirty(env, Math.min(...generalRids)); }
 
   // Vectorize metadata: getByIds preserves values AND full metadata (incl.
   // project, which dedup guards rely on) — only domain changes.
@@ -485,14 +485,14 @@ export async function applyBatchAssignments(
 
   for (let i = 0; i < batch.length; i++) {
     const domain = assignments[i];
-    if (domain === batch[i].domain) continue;
+    if (domain === batch[i].domain) { continue; }
     d1Updates.push(env.DB.prepare('UPDATE memories SET domain = ? WHERE id = ?').bind(domain, batch[i].id));
     upserts.push({
       id: batch[i].id,
       values: Array.from(mus[i]),
       metadata: { domain, memory_type: batch[i].memory_type, project: batch[i].project ?? 'default' },
     });
-    if (domain === 'general') continue;
+    if (domain === 'general') { continue; }
     const acc = centroidAccum.get(domain) ?? { sum: new Array(mus[i].length).fill(0), count: 0 };
     mus[i].forEach((v, j) => { acc.sum[j] = (acc.sum[j] ?? 0) + v; });
     acc.count++;
@@ -510,7 +510,8 @@ export async function applyBatchAssignments(
     const existing = await env.DB.prepare(
       'SELECT embedding, memory_count FROM domain_anchors WHERE name = ?'
     ).bind(domain).first<{ embedding: string; memory_count: number }>();
-    if (!existing) continue; // defensive: assignments should always be anchored
+    if (!existing) { continue; // defensive: assignments should always be anchored
+}
     const n = existing.memory_count ?? 0;
     const old: number[] = JSON.parse(existing.embedding);
     const updated = old.map((v, j) => (v * n + (sum[j] ?? 0)) / (n + count));

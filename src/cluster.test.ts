@@ -225,8 +225,8 @@ describe('clustering pipeline', () => {
     // Same group → same final cluster; different group → different final cluster
     for (let i = 0; i < vectors.length; i++) {
       for (let j = i + 1; j < vectors.length; j++) {
-        if (group[i] === group[j]) expect(finals1[i]).toBe(finals1[j]);
-        else expect(finals1[i]).not.toBe(finals1[j]);
+        if (group[i] === group[j]) { expect(finals1[i]).toBe(finals1[j]); }
+        else { expect(finals1[i]).not.toBe(finals1[j]); }
       }
     }
     expect(finals1.every(f => f >= 0)).toBe(true); // no outliers in clean data

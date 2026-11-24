@@ -218,7 +218,7 @@ describe('UNRESOLVED / RESOLVED patterns', () => {
       "doesn't work", 'does not work', 'not working', 'unresolved', 'known issue',
       "don't trust this", 'not fixed',
     ];
-    for (const p of phrases) expect(UNRESOLVED.test(`some text with ${p} here`)).toBe(true);
+    for (const p of phrases) { expect(UNRESOLVED.test(`some text with ${p} here`)).toBe(true); }
   });
 
   it('RESOLVED matches each documented phrase', () => {
@@ -226,7 +226,7 @@ describe('UNRESOLVED / RESOLVED patterns', () => {
       'fixed', 'resolved', 'now works', 'works now',
       'verified working', 'verified fixed', 'confirmed working', 'confirmed fixed',
     ];
-    for (const p of phrases) expect(RESOLVED.test(`some text with ${p} here`)).toBe(true);
+    for (const p of phrases) { expect(RESOLVED.test(`some text with ${p} here`)).toBe(true); }
   });
 
   it('do not false-positive on unrelated text', () => {
@@ -242,7 +242,7 @@ describe('NEGATION pattern', () => {
       'instead of', 'avoid using', "shouldn't use", 'never use', 'removed',
       'disabled', 'deprecated',
     ];
-    for (const p of phrases) expect(NEGATION.test(`some text with ${p} something`)).toBe(true);
+    for (const p of phrases) { expect(NEGATION.test(`some text with ${p} something`)).toBe(true); }
   });
 
   it('does not false-positive on unrelated text', () => {
@@ -302,7 +302,7 @@ describe('normalizeForExactMatch', () => {
       ['Любит чай', 'Любит кофе'],
       ['naïve approach', 'naive approach'],
     ];
-    for (const [a, b] of distinct) expect(normalizeForExactMatch(a)).not.toBe(normalizeForExactMatch(b));
+    for (const [a, b] of distinct) { expect(normalizeForExactMatch(a)).not.toBe(normalizeForExactMatch(b)); }
     expect(normalizeForExactMatch('日本語 メモ')).toBe('日本語 メモ');
   });
 
@@ -332,7 +332,7 @@ function makeStoreEnv(opts: {
       bind: () => s,
       first: async () => (sql.includes('WHERE text = ?') && opts.exactRow ? { id: 'exact', sigma_diagonal: sigma } : null),
       all: async () => {
-        if (sql.includes('memories_fts MATCH')) return { results: [] };
+        if (sql.includes('memories_fts MATCH')) { return { results: [] }; }
         const c = opts.candidate;
         return { results: c ? [{ id: c.id, sigma_diagonal: sigma, text: c.text, cluster_id: null, project: 'default' }] : [] };
       },
@@ -582,7 +582,7 @@ function makeQueueEnv(replies: Record<string, any>, initialQueue: Array<{ id: st
     AI: {
       async run(_model: string, input: any) {
         const r = replies[input.messages[1].content];
-        if (r instanceof Error) throw r;
+        if (r instanceof Error) { throw r; }
         return r;
       },
     },

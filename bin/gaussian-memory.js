@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 'use strict';
 
-const { execSync, spawnSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
-const os = require('os');
-const https = require('https');
-const readline = require('readline');
+const { execSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const https = require('node:https');
+const readline = require('node:readline');
 
 const [,, cmd, ...args] = process.argv;
 
@@ -16,7 +16,7 @@ function removeTomlTable(toml, name) {
   let skipping = false;
   return toml.split('\n').filter(line => {
     const h = line.match(/^\s*\[\[?\s*([^\]]+?)\s*\]\]?\s*(#.*)?$/);
-    if (h) skipping = h[1] === name || h[1].startsWith(`${name}.`);
+    if (h) { skipping = h[1] === name || h[1].startsWith(`${name}.`); }
     return !skipping;
   }).join('\n');
 }
@@ -36,7 +36,7 @@ function ask(question) {
   // Non-interactive stdin (piped, redirected, CI, agent-driven install) — nothing will
   // ever send readline a line, so waiting on it hangs forever. Resolve empty immediately
   // instead; every call site already treats '' as "skip/use default".
-  if (!process.stdin.isTTY) return Promise.resolve('');
+  if (!process.stdin.isTTY) { return Promise.resolve(''); }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   return new Promise(r => rl.question(question, ans => { rl.close(); r(ans.trim()); }));
 }
@@ -95,25 +95,25 @@ async function ingest(file) {
   for (const line of lines) {
     // Track fenced code blocks — skip contents entirely
     if (/^```/.test(line)) { inCodeBlock = !inCodeBlock; continue; }
-    if (inCodeBlock) continue;
+    if (inCodeBlock) { continue; }
 
     // Skip tables and horizontal rules
-    if (/^\|/.test(line) || /^[-*_]{3,}$/.test(line.trim())) continue;
+    if (/^\|/.test(line) || /^[-*_]{3,}$/.test(line.trim())) { continue; }
 
     if (/^#{1,4}\s/.test(line)) {
       currentHeader = line.replace(/^#+\s*/, '').trim();
     } else if (/^[-*]\s+\[[ x]\]\s+/i.test(line)) {
       // Checkbox list item — strip checkbox marker
       const bullet = line.replace(/^[-*]\s+\[[ x]\]\s+/i, '').trim();
-      if (bullet.length >= 20) memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet);
+      if (bullet.length >= 20) { memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet); }
     } else if (/^[-*]\s+/.test(line) || /^\s{2,}[-*]\s+/.test(line)) {
       // Bullet (top-level or nested)
       const bullet = line.replace(/^\s*[-*]\s+/, '').trim();
-      if (bullet.length >= 20) memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet);
+      if (bullet.length >= 20) { memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet); }
     } else if (/^\d+\.\s+/.test(line)) {
       // Ordered list
       const bullet = line.replace(/^\d+\.\s+/, '').trim();
-      if (bullet.length >= 20) memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet);
+      if (bullet.length >= 20) { memories.push(currentHeader ? `${currentHeader}: ${bullet}` : bullet); }
     } else if (line.trim().length > 40 && currentHeader && !/^#/.test(line)) {
       // Plain paragraph line under a header
       memories.push(line.trim());
@@ -137,10 +137,10 @@ async function ingest(file) {
       });
       const result = res?.result?.content?.[0]?.text ?? '';
       const action = result.match(/^(SPAWNED|MERGED|SKIP)/)?.[1] ?? 'SKIP';
-      if (action === 'SPAWNED') stored++;
-      else skipped++;
+      if (action === 'SPAWNED') { stored++; }
+      else { skipped++; }
       console.log(`→ ${action}`);
-    } catch (e) {
+    } catch {
       skipped++;
       console.log(`→ error`);
     }
@@ -169,8 +169,8 @@ async function init() {
     // UUID in the output — wrangler's human-readable output format has changed
     // between versions and D1 database IDs are always UUIDs regardless of formatting.
     d1Id = out.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || out.match(uuidPattern)?.[0];
-    if (d1Id) console.log(`done (${d1Id})`);
-    else { console.log('done, but could not parse the database ID from output:'); console.log('    ' + realError({ stdout: out })); }
+    if (d1Id) { console.log(`done (${d1Id})`); }
+    else { console.log('done, but could not parse the database ID from output:'); console.log(`    ${realError({ stdout: out })}`); }
   } catch (e) {
     const text = e.stdout || e.message || '';
     d1Id = text.match(/database_id\s*=\s*"([^"]+)"/)?.[1] || text.match(uuidPattern)?.[0];
@@ -181,8 +181,8 @@ async function init() {
             || list.match(/gaussian-memory[^|]*│[^|]*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/)?.[1];
       } catch {}
     }
-    if (d1Id) console.log(`exists (${d1Id})`);
-    else { console.log('failed — check wrangler auth'); console.log('    ' + realError(e)); }
+    if (d1Id) { console.log(`exists (${d1Id})`); }
+    else { console.log('failed — check wrangler auth'); console.log(`    ${realError(e)}`); }
   }
 
   // Vectorize
@@ -198,8 +198,8 @@ async function init() {
     execSync('npx wrangler vectorize create gaussian-memory-index --dimensions=768 --metric=cosine 2>&1', { encoding: 'utf8' });
     console.log('done');
   } catch (e) {
-    if (vectorizeExists('gaussian-memory-index')) console.log('exists');
-    else { console.log('failed — continuing'); console.log('    ' + realError(e)); }
+    if (vectorizeExists('gaussian-memory-index')) { console.log('exists'); }
+    else { console.log('failed — continuing'); console.log(`    ${realError(e)}`); }
   }
 
   // Vectorize — microcluster centroids (internal retrieval signal, separate from the
@@ -209,8 +209,8 @@ async function init() {
     execSync('npx wrangler vectorize create gaussian-memory-microclusters --dimensions=768 --metric=cosine 2>&1', { encoding: 'utf8' });
     console.log('done');
   } catch (e) {
-    if (vectorizeExists('gaussian-memory-microclusters')) console.log('exists');
-    else { console.log('failed — continuing'); console.log('    ' + realError(e)); }
+    if (vectorizeExists('gaussian-memory-microclusters')) { console.log('exists'); }
+    else { console.log('failed — continuing'); console.log(`    ${realError(e)}`); }
   }
 
   // KV
@@ -220,8 +220,8 @@ async function init() {
   try {
     const out = execSync('npx wrangler kv namespace create gaussian-memory-kv 2>&1', { encoding: 'utf8' });
     kvId = out.match(/id\s*=\s*"([^"]+)"/)?.[1] || out.match(kvIdPattern)?.[0];
-    if (kvId) console.log(`done (${kvId})`);
-    else { console.log('done, but could not parse the namespace ID from output:'); console.log('    ' + realError({ stdout: out })); }
+    if (kvId) { console.log(`done (${kvId})`); }
+    else { console.log('done, but could not parse the namespace ID from output:'); console.log(`    ${realError({ stdout: out })}`); }
   } catch (e) {
     const text = e.stdout || e.message || '';
     kvId = text.match(/id\s*=\s*"([^"]+)"/)?.[1] || text.match(kvIdPattern)?.[0];
@@ -232,8 +232,8 @@ async function init() {
         kvId = parsed.find(ns => ns.title?.includes('gaussian-memory-kv'))?.id;
       } catch {}
     }
-    if (kvId) console.log(`exists (${kvId})`);
-    else { console.log('failed — check wrangler auth'); console.log('    ' + realError(e)); }
+    if (kvId) { console.log(`exists (${kvId})`); }
+    else { console.log('failed — check wrangler auth'); console.log(`    ${realError(e)}`); }
   }
 
   // R2 — optional. Only used for nightly cold-storage archival, not core
@@ -246,7 +246,7 @@ async function init() {
     execSync('npx wrangler r2 bucket create gaussian-memory-cold 2>&1', { encoding: 'utf8' });
     console.log('done');
     r2Available = true;
-  } catch (e) {
+  } catch {
     try {
       const list = execSync('npx wrangler r2 bucket list 2>&1', { encoding: 'utf8' });
       r2Available = /gaussian-memory-cold/.test(list);
@@ -267,8 +267,8 @@ async function init() {
   }
   {
     let toml = fs.readFileSync(tomlPath, 'utf8');
-    if (d1Id) toml = toml.replace('YOUR_D1_DATABASE_ID', d1Id);
-    if (kvId) toml = toml.replace('YOUR_KV_NAMESPACE_ID', kvId);
+    if (d1Id) { toml = toml.replace('YOUR_D1_DATABASE_ID', d1Id); }
+    if (kvId) { toml = toml.replace('YOUR_KV_NAMESPACE_ID', kvId); }
     const hasR2Block = /\[\[r2_buckets\]\]/.test(toml);
     if (!r2Available && hasR2Block) {
       // Strip the r2_buckets block entirely — deploying with a binding that
@@ -280,7 +280,7 @@ async function init() {
       // now — re-add it from the template so "enable R2 and re-run init"
       // (per the README) actually does something instead of being a no-op.
       const exampleR2Block = fs.readFileSync(examplePath, 'utf8').match(/\[\[r2_buckets\]\][^[]*?bucket_name = "gaussian-memory-cold"\n?/)?.[0];
-      if (exampleR2Block) toml = toml.trimEnd() + '\n\n' + exampleR2Block;
+      if (exampleR2Block) { toml = `${toml.trimEnd()}\n\n${exampleR2Block}`; }
     }
     fs.writeFileSync(tomlPath, toml);
     console.log('\n  wrangler.toml updated with real IDs.');
@@ -291,7 +291,7 @@ async function init() {
   try {
     execSync('npx wrangler d1 execute gaussian-memory --remote --file=schema.sql 2>&1', { encoding: 'utf8', cwd: path.join(__dirname, '..') });
     console.log('done');
-  } catch (e) { console.log('failed:'); console.log('    ' + realError(e)); }
+  } catch (e) { console.log('failed:'); console.log(`    ${realError(e)}`); }
 
   // Column migrations — safe to run on existing installs (ALTER TABLE errors = already exists)
   process.stdout.write('  Applying column migrations... ');
@@ -347,7 +347,7 @@ async function init() {
     // be transient, retry once before giving up; if it still fails, stop init entirely
     // rather than proceed to write a token that was never actually deployed.
     console.log('\n  Setting AUTH_TOKEN secret...');
-    const token = require('crypto').randomBytes(32).toString('hex');
+    const token = require('node:crypto').randomBytes(32).toString('hex');
     const putSecret = () => spawnSync('npx', ['wrangler', 'secret', 'put', 'AUTH_TOKEN'], {
       input: token, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], shell: true,
     });
@@ -358,7 +358,7 @@ async function init() {
     }
     if (r.status !== 0) {
       console.error('\nFailed to set AUTH_TOKEN secret after 2 attempts:');
-      console.error('  ' + realError(r));
+      console.error(`  ${realError(r)}`);
       console.error('\nSetup cannot continue safely — nothing was written to your config files.');
       console.error('Fix the error above, then re-run `npx gaussian-memory init`.');
       process.exit(1);
@@ -398,7 +398,7 @@ async function init() {
         // Absolute quoted paths: the harness may run the command via cmd/PowerShell,
         // neither of which expands `~`, so an absolute path is required on Windows.
         const settings = readJsonOrEmpty(settingsPath);
-        if (!settings.hooks) settings.hooks = {};
+        if (!settings.hooks) { settings.hooks = {}; }
         const nodeHook = (f) => `node "${path.join(hooksDir, f)}"`;
         const gaussianHooks = {
           UserPromptSubmit: [{ hooks: [{ type: 'command', command: nodeHook('gaussian-retrieve.mjs'), statusMessage: 'Recalling memories...' }] }],
@@ -475,10 +475,10 @@ async function init() {
         }
         // Patch opencode.json
         const oconfig = readJsonOrEmpty(opencodeJson);
-        if (!oconfig.$schema) oconfig.$schema = 'https://opencode.ai/config.json';
-        if (!oconfig.plugin) oconfig.plugin = [];
-        if (!oconfig.plugin.includes(pluginDst)) oconfig.plugin.push(pluginDst);
-        if (!oconfig.mcp) oconfig.mcp = {};
+        if (!oconfig.$schema) { oconfig.$schema = 'https://opencode.ai/config.json'; }
+        if (!oconfig.plugin) { oconfig.plugin = []; }
+        if (!oconfig.plugin.includes(pluginDst)) { oconfig.plugin.push(pluginDst); }
+        if (!oconfig.mcp) { oconfig.mcp = {}; }
         oconfig.mcp['gaussian-memory'] = { type: 'remote', url, headers: { Authorization: `Bearer ${token}` } };
         fs.writeFileSync(opencodeJson, JSON.stringify(oconfig, null, 2), { mode: 0o600 });
         fs.chmodSync(opencodeJson, 0o600); // writeFileSync's mode is ignored when the file already existed
@@ -504,7 +504,7 @@ async function init() {
           fs.chmodSync(hookDst, '755');
           // Copy the shared lib the hook imports (relative to its own dir).
           const libSrc = path.join(__dirname, '..', 'hooks', 'gaussian-lib.mjs');
-          if (fs.existsSync(libSrc)) fs.writeFileSync(path.join(cursorHooksDir, 'gaussian-lib.mjs'), fs.readFileSync(libSrc, 'utf8'));
+          if (fs.existsSync(libSrc)) { fs.writeFileSync(path.join(cursorHooksDir, 'gaussian-lib.mjs'), fs.readFileSync(libSrc, 'utf8')); }
           hookCopied = true;
         }
 
@@ -514,8 +514,8 @@ async function init() {
           // Write hooks.json — merge alongside existing sessionEnd hooks
           const cursorHooksJson = path.join(cursorDir, 'hooks.json');
           const hooksConfig = readJsonOrEmpty(cursorHooksJson);
-          if (!hooksConfig.version) hooksConfig.version = 1;
-          if (!hooksConfig.hooks) hooksConfig.hooks = {};
+          if (!hooksConfig.version) { hooksConfig.version = 1; }
+          if (!hooksConfig.hooks) { hooksConfig.hooks = {}; }
           const gaussianCursorHook = { type: 'command', command: `node "${path.join(cursorHooksDir, 'gaussian-store.mjs')}"`, timeout: 90 };
           const existingSessionEnd = Array.isArray(hooksConfig.hooks.sessionEnd) ? hooksConfig.hooks.sessionEnd : [];
           const cleanedSessionEnd = existingSessionEnd.filter(e => !JSON.stringify(e).includes('gaussian'));
@@ -526,7 +526,7 @@ async function init() {
           if (url) {
             const cursorMcpJson = path.join(cursorDir, 'mcp.json');
             const mcpCursorConfig = readJsonOrEmpty(cursorMcpJson);
-            if (!mcpCursorConfig.mcpServers) mcpCursorConfig.mcpServers = {};
+            if (!mcpCursorConfig.mcpServers) { mcpCursorConfig.mcpServers = {}; }
             mcpCursorConfig.mcpServers['gaussian-memory'] = { type: 'http', url, headers: { Authorization: `Bearer ${token}` } };
             fs.writeFileSync(cursorMcpJson, JSON.stringify(mcpCursorConfig, null, 2), { mode: 0o600 });
             fs.chmodSync(cursorMcpJson, 0o600); // writeFileSync's mode is ignored when the file already existed
@@ -563,7 +563,7 @@ async function init() {
         // SessionStart sweeps up what earlier sessions left (see codex-gaussian-store.mjs).
         const codexHooksJson = path.join(codexDir, 'hooks.json');
         const codexHooks = readJsonOrEmpty(codexHooksJson);
-        if (!codexHooks.hooks) codexHooks.hooks = {};
+        if (!codexHooks.hooks) { codexHooks.hooks = {}; }
         const nodeHook = (f) => `node "${path.join(codexHooksDir, f)}"`;
         const gaussianCodexHooks = {
           UserPromptSubmit: [{ hooks: [{ type: 'command', command: `${nodeHook('gaussian-retrieve.mjs')} --codex`, statusMessage: 'Recalling memories...', timeout: 15, additionalContextLimit: 6000 }] }],
@@ -617,7 +617,7 @@ async function init() {
       try {
         fs.mkdirSync(zedDir, { recursive: true });
         const zedConfig = readJsonOrEmpty(zedSettings);
-        if (!zedConfig.context_servers) zedConfig.context_servers = {};
+        if (!zedConfig.context_servers) { zedConfig.context_servers = {}; }
         zedConfig.context_servers['gaussian-memory'] = {
           url,
           headers: { Authorization: `Bearer ${token}` },
@@ -629,14 +629,11 @@ async function init() {
         console.log('failed:', e.message);
       }
     }
-
-    // Write universal ~/.mcp.json fallback for any other MCP-compatible editor
-    {
       process.stdout.write('  Writing ~/.mcp.json (universal MCP fallback)... ');
       try {
         const universalMcpPath = path.join(os.homedir(), '.mcp.json');
         const universalMcp = readJsonOrEmpty(universalMcpPath);
-        if (!universalMcp.mcpServers) universalMcp.mcpServers = {};
+        if (!universalMcp.mcpServers) { universalMcp.mcpServers = {}; }
         universalMcp.mcpServers['gaussian-memory'] = {
           type: 'http',
           url,
@@ -648,15 +645,14 @@ async function init() {
       } catch (e) {
         console.log('failed:', e.message);
       }
-    }
 
     // Cold start onboarding survey
-    console.log('\n' + '━'.repeat(60));
+    console.log(`\n${'━'.repeat(60)}`);
     console.log('Quick setup — a few questions to seed your memory (Enter to skip any):\n');
 
-    async function askFree(prompt, domain, key) {
+    const askFree = async (prompt, domain, key) => {
       const answer = await ask(`  ${prompt}\n  > `);
-      if (!answer || answer.length < 10) return false;
+      if (!answer || answer.length < 10) { return false; }
       try {
         await post(url, token, {
           jsonrpc: '2.0', id: 1, method: 'tools/call',
@@ -664,18 +660,20 @@ async function init() {
         });
         return true;
       } catch { return false; }
-    }
+    };
 
-    async function askChoice(prompt, choices, domain, key) {
+    const askChoice = async (prompt, choices, domain, key) => {
       console.log(`  ${prompt}`);
-      choices.forEach((c, i) => console.log(`    ${String.fromCharCode(97 + i)}) ${c.label}`));
+      choices.forEach((c, i) => {
+        console.log(`    ${String.fromCharCode(97 + i)}) ${c.label}`);
+      });
       const raw = await ask('  > ');
       const idx = raw.trim().toLowerCase().charCodeAt(0) - 97;
       // Number.isInteger(NaN) is false, unlike the old idx < 0 || idx >= choices.length
       // check — NaN fails both comparisons, so it fell through instead of being rejected.
       // charCodeAt(0) on an empty string (blank answer, or non-interactive stdin
       // resolving '' via ask()) is exactly the case that produced NaN here.
-      if (!Number.isInteger(idx) || idx < 0 || idx >= choices.length) return false;
+      if (!Number.isInteger(idx) || idx < 0 || idx >= choices.length) { return false; }
       const text = choices[idx].memory;
       try {
         await post(url, token, {
@@ -684,33 +682,33 @@ async function init() {
         });
         return true;
       } catch { return false; }
-    }
+    };
 
     let seeded = 0;
-    if (await askFree('What are you currently building or working on?', 'project-context', 'current-project')) seeded++;
-    if (await askFree('Main programming language and tech stack?', 'technical-identity', 'tech-stack')) seeded++;
-    if (await askFree('Current goals? (e.g. ship MVP, job search, learning)', 'career-goals', 'goals')) seeded++;
+    if (await askFree('What are you currently building or working on?', 'project-context', 'current-project')) { seeded++; }
+    if (await askFree('Main programming language and tech stack?', 'technical-identity', 'tech-stack')) { seeded++; }
+    if (await askFree('Current goals? (e.g. ship MVP, job search, learning)', 'career-goals', 'goals')) { seeded++; }
 
     if (await askChoice('When you hit ambiguity mid-task:', [
       { label: 'Guess and go — I\'ll correct you if wrong', memory: 'When hitting ambiguity mid-task: prefer to guess and proceed, user will correct if wrong. Do not stop to ask clarifying questions.' },
       { label: 'Stop and ask — I\'d rather wait than redo work',  memory: 'When hitting ambiguity mid-task: stop and ask before proceeding. User prefers waiting over redoing work.' },
-    ], 'working-style', 'ambiguity-pref')) seeded++;
+    ], 'working-style', 'ambiguity-pref')) { seeded++; }
 
     if (await askChoice('What annoys you most in AI responses?', [
       { label: 'Over-explains things I already know',     memory: 'User frustration trigger: AI over-explaining things they already know. Keep explanations minimal, assume competence.' },
       { label: 'Too confident — doesn\'t flag uncertainty', memory: 'User frustration trigger: AI being overconfident. Always flag uncertainty and tradeoffs explicitly.' },
       { label: 'Asks too many clarifying questions',      memory: 'User frustration trigger: too many clarifying questions. Bias toward action over asking.' },
       { label: 'Ignores context I already gave',          memory: 'User frustration trigger: AI ignoring previously given context. Always reference and respect prior context.' },
-    ], 'working-style', 'frustration-trigger')) seeded++;
+    ], 'working-style', 'frustration-trigger')) { seeded++; }
 
     if (await askChoice('Response style preference:', [
       { label: 'Concise — just the answer, no explanation', memory: 'Response style: concise. Give the answer directly, skip explanations and reasoning unless asked.' },
       { label: 'Detailed — show reasoning and tradeoffs',   memory: 'Response style: detailed. Show reasoning, tradeoffs, and explain the why behind decisions.' },
-    ], 'working-style', 'response-style')) seeded++;
+    ], 'working-style', 'response-style')) { seeded++; }
 
-    if (await askFree('Anything else to always remember? (optional)', 'working-style', 'misc-pref')) seeded++;
+    if (await askFree('Anything else to always remember? (optional)', 'working-style', 'misc-pref')) { seeded++; }
 
-    if (seeded > 0) console.log(`\n  ${seeded} seed memories stored.`);
+    if (seeded > 0) { console.log(`\n  ${seeded} seed memories stored.`); }
 
     // Auto-append source line to shell profile
     const shellProfile = process.env.SHELL?.includes('zsh')
@@ -725,7 +723,7 @@ async function init() {
       console.log(`\n  Shell profile already sources gaussian-memory-env — skipping.`);
     }
 
-    console.log('\n' + '━'.repeat(60));
+    console.log(`\n${'━'.repeat(60)}`);
     console.log('Setup complete.\n');
     console.log('Run this to activate in your current shell:');
     console.log(`  source ~/.gaussian-memory-env`);
@@ -749,7 +747,7 @@ async function init() {
     console.log('━'.repeat(60));
   } else {
     console.log('failed:');
-    console.log('    ' + deployOut.trim().slice(0, 300));
+    console.log(`    ${deployOut.trim().slice(0, 300)}`);
   }
 }
 
@@ -778,7 +776,7 @@ async function show(rawN) {
   console.log(`\nLast ${lines.length} memor${lines.length === 1 ? 'y' : 'ies'} (newest first):\n`);
   for (const line of lines) {
     const m = line.match(re);
-    if (!m) { console.log('  ' + line); continue; }
+    if (!m) { console.log(`  ${line}`); continue; }
     const [, , ts, sigmaStr, accCount, domain, type, memText] = m;
     const sigma = parseFloat(sigmaStr);
     const sym = sigma < 0.3 ? '●' : sigma < 0.5 ? '◑' : '○';

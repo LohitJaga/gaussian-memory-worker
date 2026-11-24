@@ -34,11 +34,11 @@ export const KV_MIN_TTL_SECONDS = 60;
 // non-empty parsed array ('array') or array/object ('any') from `response` instead.
 export function aiText(result: any, parsed: 'none' | 'array' | 'any' = 'none'): string {
   const content = result?.choices?.[0]?.message?.content;
-  if (typeof content === 'string' && content.trim()) return content;
+  if (typeof content === 'string' && content.trim()) { return content; }
   const r = result?.response;
-  if (typeof r === 'string') return r;
-  if (parsed === 'none' || r == null || typeof r !== 'object') return '';
-  if (Array.isArray(r)) return r.length ? JSON.stringify(r) : '';
+  if (typeof r === 'string') { return r; }
+  if (parsed === 'none' || r == null || typeof r !== 'object') { return ''; }
+  if (Array.isArray(r)) { return r.length ? JSON.stringify(r) : ''; }
   return parsed === 'any' && Object.keys(r).length ? JSON.stringify(r) : '';
 }
 
@@ -127,7 +127,7 @@ export async function callAI(env: Env, model: string, input: any, opts: CallAIOp
         throw new QuotaExceededError(errMessage(e));
       }
       logIfUnmatched429(e);
-      if (i < retries) await new Promise(r => setTimeout(r, 200 * (i + 1)));
+      if (i < retries) { await new Promise(r => setTimeout(r, 200 * (i + 1))); }
     }
   }
   throw lastErr;

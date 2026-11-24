@@ -45,14 +45,14 @@ function env() {
       run: async (model: string, input: any) => {
         if (model.includes('bge')) {
           const t = input.text[0];
-          if (!texts.includes(t)) texts.push(t);
+          if (!texts.includes(t)) { texts.push(t); }
           const angle = angles[t] ?? texts.indexOf(t) / 100;
           return { data: [[Math.cos(angle), Math.sin(angle)]] };
         }
         if (model === 'typesafe/jev') {
           const [, a, b] = String(input.state).match(/Memory A[^"]*"([^"]*)"[\s\S]*Memory B[^"]*"([^"]*)"/) ?? [];
           const v = jev(a, b);
-          if (!v) throw new Error('jev down');
+          if (!v) { throw new Error('jev down'); }
           return { result: { answers: { rel: v } } };
         }
         return { response: 'not json' }; // Llama fallback that never parses
@@ -288,8 +288,8 @@ describe('memory_judge stale copies', () => {
     rel('new', 'old', 'pending_judge');
     neighboursOf = { 'threshold 0.3 to 0.6': ['other-project', 'later', 'unrelated'] };
     jev = (a, b) => {
-      const pair = a + '|' + b;
-      if (pair.includes('history')) return { choice: 'extends', confidence: 0.9 };
+      const pair = `${a}|${b}`;
+      if (pair.includes('history')) { return { choice: 'extends', confidence: 0.9 }; }
       return pair.includes('reverted') ? { choice: 'supersedes', confidence: 0.95 } : { choice: 'compatible', confidence: 0.9 };
     };
 

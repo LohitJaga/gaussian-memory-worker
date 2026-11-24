@@ -75,7 +75,7 @@ export async function hotTierAdd(id: string, env: Env): Promise<void> {
 // Batch variant — one KV read-modify-write for N ids instead of N round-trips.
 // Used by retrieve() which previously called hotTierAdd per result (N+1 KV writes, racy).
 export async function hotTierAddMany(ids: string[], env: Env): Promise<void> {
-  if (!ids.length) return;
+  if (!ids.length) { return; }
   try {
     const raw = await env.KV.get(HOT_KEY);
     const existing: string[] = raw ? JSON.parse(raw) : [];
@@ -108,7 +108,7 @@ const ENTITY_QUEUE_MAX_ATTEMPTS = 3;
 // Re-reads the queue before writing so items enqueued while a batch ran aren't overwritten.
 // Same 200 cap as extractAndLinkEntities, keeping the newest when over.
 async function requeueEntityItems(env: Env, items: EntityQueueItem[], atFront: boolean): Promise<void> {
-  if (!items.length) return;
+  if (!items.length) { return; }
   const curRaw = await env.KV.get('pending_entity_queue');
   const cur: EntityQueueItem[] = curRaw ? JSON.parse(curRaw) : [];
   const merged = atFront ? [...items, ...cur] : [...cur, ...items];
@@ -119,11 +119,11 @@ export async function processPendingEntityQueue(env: Env): Promise<{ processed: 
   let processed = 0;
   try {
     // Skip the batch entirely during a quota cooldown instead of dequeuing and requeuing it.
-    if (await env.KV.get(QUOTA_COOLDOWN_KV_KEY).catch(() => null)) return { processed, stoppedOnQuota: true };
+    if (await env.KV.get(QUOTA_COOLDOWN_KV_KEY).catch(() => null)) { return { processed, stoppedOnQuota: true }; }
     const raw = await env.KV.get('pending_entity_queue');
-    if (!raw) return { processed, stoppedOnQuota: false };
+    if (!raw) { return { processed, stoppedOnQuota: false }; }
     const queue: EntityQueueItem[] = JSON.parse(raw);
-    if (!queue.length) return { processed, stoppedOnQuota: false };
+    if (!queue.length) { return { processed, stoppedOnQuota: false }; }
     const batch = queue.splice(0, 50); // process up to 50 per cron run
     await env.KV.put('pending_entity_queue', JSON.stringify(queue));
     const now = Math.floor(Date.now() / 1000);
@@ -147,18 +147,18 @@ export async function processPendingEntityQueue(env: Env): Promise<{ processed: 
         const entities: unknown[] = Array.isArray(parsed) ? parsed : [];
         const ops: any[] = [];
         for (const ent of entities) {
-          if (typeof ent !== 'string') continue;
+          if (typeof ent !== 'string') { continue; }
           const colonIdx = ent.indexOf(':');
-          if (colonIdx < 0) continue;
+          if (colonIdx < 0) { continue; }
           const type = ent.slice(0, colonIdx).trim();
           const name = ent.slice(colonIdx + 1).trim();
-          if (!type || !name) continue;
+          if (!type || !name) { continue; }
           const entId = `ent_${type}_${name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}`;
           ops.push(env.DB.prepare(`INSERT OR IGNORE INTO entity_nodes (id, type, canonical_name, last_seen) VALUES (?,?,?,?)`).bind(entId, type, name, now));
           ops.push(env.DB.prepare(`UPDATE entity_nodes SET last_seen = ? WHERE id = ?`).bind(now, entId));
           ops.push(env.DB.prepare(`INSERT OR IGNORE INTO memory_entities (memory_id, entity_id, entity_span) VALUES (?,?,?)`).bind(item.id, entId, name));
         }
-        if (ops.length > 0) await env.DB.batch(ops);
+        if (ops.length > 0) { await env.DB.batch(ops); }
         processed++;
       } catch (e) {
         if (e instanceof QuotaExceededError) {
@@ -168,7 +168,7 @@ export async function processPendingEntityQueue(env: Env): Promise<{ processed: 
           return { processed, stoppedOnQuota: true };
         }
         // Transient failure (capacity, network, D1): retry on a later run, up to a limit.
-        if ((item.attempts ?? 0) + 1 < ENTITY_QUEUE_MAX_ATTEMPTS) retry.push({ ...item, attempts: (item.attempts ?? 0) + 1 });
+        if ((item.attempts ?? 0) + 1 < ENTITY_QUEUE_MAX_ATTEMPTS) { retry.push({ ...item, attempts: (item.attempts ?? 0) + 1 }); }
         console.error('[entity-queue]', item.id, e);
       }
     }
@@ -250,9 +250,9 @@ export function shouldExpireOnSupersede(
   confidence: number, projectA: string | null, projectB: string | null, pair: SupersedePair = {},
 ): boolean {
   const project = projectA ?? 'default';
-  if (confidence < SUPERSEDE_MIN_CONFIDENCE || project !== (projectB ?? 'default')) return false;
-  if (pair.newerType === 'session' && pair.olderType !== 'session') return false;
-  if (project !== 'default') return true;
+  if (confidence < SUPERSEDE_MIN_CONFIDENCE || project !== (projectB ?? 'default')) { return false; }
+  if (pair.newerType === 'session' && pair.olderType !== 'session') { return false; }
+  if (project !== 'default') { return true; }
   return (pair.domainA != null && pair.domainA !== 'general' && pair.domainA === pair.domainB) || (pair.sim ?? 0) >= DEFAULT_PROJECT_SUPERSEDE_SIM;
 }
 
@@ -355,7 +355,8 @@ export function normalizeForExactMatch(s: string): string {
 // Store-time relationship between a new note and its nearest existing note, decided by Jev.
 // Returns null on any error or after 2 s so the caller falls back to the σ gate.
 export async function jevMergeDecision(newText: string, existingText: string, env: Env): Promise<'same' | 'update' | 'adds_detail' | 'different' | null> {
-  if (env.JEV_RERANK !== 'on') return null; // opt-in; null keeps the σ-gate behaviour
+  if (env.JEV_RERANK !== 'on') { return null; // opt-in; null keeps the σ-gate behaviour
+}
   const call = (env.AI.run as any)('typesafe/jev', {
     state: `An AI assistant is saving a new note about its user and found a similar existing note.\nNew note: "${newText.slice(0, 1200)}"\nExisting note: "${existingText.slice(0, 1200)}"`,
     questions: { action: { type: 'choice', instructions: 'How does the new note relate to the existing note?', criteria: {
@@ -377,7 +378,8 @@ export async function jevMergeDecision(newText: string, existingText: string, en
 export async function jevJudgeVerdict(
   a: { text: string; timestamp: number }, b: { text: string; timestamp: number }, env: Env,
 ): Promise<{ verdict: 'supersedes' | 'conflicts_with' | 'extends' | 'compatible'; confidence: number } | null> {
-  if (env.JEV_RERANK !== 'on') return null; // opt-in; null keeps the Llama judge
+  if (env.JEV_RERANK !== 'on') { return null; // opt-in; null keeps the Llama judge
+}
   const aNewer = (a.timestamp ?? 0) >= (b.timestamp ?? 0);
   const call = (env.AI.run as any)('typesafe/jev', {
     state: `Memory A (stored ${aNewer ? 'later' : 'earlier'}): "${a.text.slice(0, 1200)}"\nMemory B (stored ${aNewer ? 'earlier' : 'later'}): "${b.text.slice(0, 1200)}"`,
@@ -393,7 +395,7 @@ export async function jevJudgeVerdict(
   const r = await Promise.race([call, new Promise(res => setTimeout(() => res('timeout'), 2500))]) as any;
   if (r === 'timeout') { console.warn('[jev] judge timed out, falling back to Llama'); return null; }
   const ans = r?.result?.answers?.rel ?? r?.answers?.rel;
-  if (!ans || !['supersedes', 'conflicts_with', 'extends', 'compatible'].includes(ans.choice)) return null;
+  if (!ans || !['supersedes', 'conflicts_with', 'extends', 'compatible'].includes(ans.choice)) { return null; }
   return { verdict: ans.choice, confidence: Math.min(1, Math.max(0, Number(ans.confidence) || 0.5)) };
 }
 
@@ -411,12 +413,12 @@ export function selectMergeCandidate(
 
   for (const match of matches) {
     const row = rowMap.get(match.id);
-    if (!row) continue;
-    if (row.project !== project) continue;
+    if (!row) { continue; }
+    if (row.project !== project) { continue; }
 
     const score = match.score ?? 0;
     const crossClusterCeil = memoryType === 'session' ? 0.90 : 0.97;
-    if (row.cluster_id && clusterId && row.cluster_id !== clusterId && score < crossClusterCeil) continue;
+    if (row.cluster_id && clusterId && row.cluster_id !== clusterId && score < crossClusterCeil) { continue; }
 
     const approxDist = 0.5 * (1 - score);
     if (approxDist < bestDist) {
@@ -439,7 +441,7 @@ export async function storeMemory(
   try {
     mu = precomputedMu ?? await embed(text, env);
   } catch (e) {
-    if (!(e instanceof QuotaExceededError)) throw e;
+    if (!(e instanceof QuotaExceededError)) { throw e; }
     // Workers AI daily quota exhausted mid-embed — don't drop the write. Queue it to
     // pending_ingest (NOT the memories table: a vectorless row here would need merge/dedup,
     // contradiction detection, domain classification, and microcluster assignment all taught to
@@ -567,7 +569,7 @@ export async function storeMemory(
   // on the Vectorize query above).
   const normalizedNew = normalizeForExactMatch(text);
   for (const row of rows.results) {
-    if (row.project !== project) continue;
+    if (row.project !== project) { continue; }
     if (normalizeForExactMatch(row.text) === normalizedNew) {
       const exactTypeClause = memoryType === 'session' ? ', memory_type = ?' : '';
       const exactTypeParams = memoryType === 'session'
@@ -597,7 +599,7 @@ export async function storeMemory(
   let contradictionText: string | null = null;
   for (const match of contradictionMatches) {
     const row = rowMap.get(match.id);
-    if (!row) continue;
+    if (!row) { continue; }
     if (isContradiction(text, row.text, match.score ?? 0)) {
       contradictionId = match.id;
       contradictionText = row.text;
@@ -741,7 +743,7 @@ export async function storeMemory(
          VALUES (?, ?, ?, 'pending_judge', ?, 'near-miss at store time', ?)`
       ).bind(crypto.randomUUID(), id, nearId, scoreMap.get(nearId) ?? 0, now)
     );
-    if (pendingInserts.length > 0) await env.DB.batch(pendingInserts);
+    if (pendingInserts.length > 0) { await env.DB.batch(pendingInserts); }
   }
 
   return { action: 'spawned', id, conflict_candidates };

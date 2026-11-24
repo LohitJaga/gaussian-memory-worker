@@ -25,7 +25,7 @@ describe('sharpenSigma properties', () => {
   it('contradicted=false never raises any sigma component, for any domain size', () => {
     fc.assert(fc.property(fc.array(f32(1e-3, 3), { minLength: 1, maxLength: 8 }), fc.integer({ min: 0, max: 40 }), (xs, dom) => {
       const out = sharpenSigma(F(xs), 0.85, 0.15, false, dom);
-      for (let i = 0; i < xs.length; i++) expect(out[i]).toBeLessThanOrEqual(Math.fround(xs[i]));
+      for (let i = 0; i < xs.length; i++) { expect(out[i]).toBeLessThanOrEqual(Math.fround(xs[i])); }
     }), { numRuns: 1000 });
   });
 });
@@ -44,7 +44,7 @@ describe('normalizeForExactMatch properties', () => {
     const words = fc.constantFrom('Prefers', 'C', 'C++', 'C#', 'F#', 'for', 'systems', 'work', '1.2', '12', 'naïve', 'naive', '日本語', 'メモ', '-', '!');
     fc.assert(fc.property(fc.array(words, { minLength: 1, maxLength: 5 }), fc.array(words, { minLength: 1, maxLength: 5 }), (a, b) => {
       const ta = a.join(' '), tb = b.join(' ');
-      if (normalizeForExactMatch(ta) !== normalizeForExactMatch(tb)) return;
+      if (normalizeForExactMatch(ta) !== normalizeForExactMatch(tb)) { return; }
       const strip = (t: string) => t.toLowerCase().replace(/[\s.,!?;:'"()-]+/g, ' ').trim();
       expect(strip(ta)).toBe(strip(tb));
     }), { numRuns: 2000 });

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Block the commit unless typecheck, lint, and unit tests all pass.
+# Enable once per clone: git config core.hooksPath .githooks
+# Skip in an emergency: git commit --no-verify
+npm run --silent check || {
+  echo "pre-commit: npm run check failed; commit blocked." >&2
+  exit 1
+}

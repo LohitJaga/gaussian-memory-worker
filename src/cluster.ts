@@ -59,7 +59,7 @@ export function addToMicros(
   }
   if (bestIdx >= 0 && bestSim >= threshold) {
     const m = micros[bestIdx];
-    for (let d = 0; d < m.sum.length; d++) m.sum[d] += mu[d];
+    for (let d = 0; d < m.sum.length; d++) { m.sum[d] += mu[d]; }
     m.count++;
     m.norm = Math.sqrt(m.sum.reduce((s, x) => s + x * x, 0)) || 1;
     return { idx: bestIdx, sim: bestSim };
@@ -72,7 +72,7 @@ export function addToMicros(
 // output is fully deterministic for a given micro-cluster list.
 export function buildMergeTrace(micros: MicroCluster[], floor: number): Merge[] {
   const k = micros.length;
-  if (k < 2) return [];
+  if (k < 2) { return []; }
   const sums = micros.map(m => m.sum.slice());
   const counts = micros.map(m => m.count);
   const alive = new Array<boolean>(k).fill(true);
@@ -89,9 +89,9 @@ export function buildMergeTrace(micros: MicroCluster[], floor: number): Merge[] 
     let bj = -1;
     let best = floor;
     for (let i = 0; i < k; i++) {
-      if (!alive[i]) continue;
+      if (!alive[i]) { continue; }
       for (let j = i + 1; j < k; j++) {
-        if (!alive[j]) continue;
+        if (!alive[j]) { continue; }
         if (sims[i * k + j] > best) {
           best = sims[i * k + j];
           bi = i;
@@ -99,14 +99,14 @@ export function buildMergeTrace(micros: MicroCluster[], floor: number): Merge[] 
         }
       }
     }
-    if (bi < 0) break;
+    if (bi < 0) { break; }
 
     trace.push({ a: bi, b: bj, sim: best });
-    for (let d = 0; d < sums[bi].length; d++) sums[bi][d] += sums[bj][d];
+    for (let d = 0; d < sums[bi].length; d++) { sums[bi][d] += sums[bj][d]; }
     counts[bi] += counts[bj];
     alive[bj] = false;
     for (let m = 0; m < k; m++) {
-      if (!alive[m] || m === bi) continue;
+      if (!alive[m] || m === bi) { continue; }
       const lo = Math.min(bi, m);
       const hi = Math.max(bi, m);
       sims[lo * k + hi] = dotProduct(sums[bi], sums[m]) / (counts[bi] * counts[m]);
@@ -129,7 +129,7 @@ export function applyMergeTrace(k: number, trace: Merge[], threshold: number): n
     return r;
   };
   for (const m of trace) {
-    if (m.sim < threshold) break;
+    if (m.sim < threshold) { break; }
     parent[find(m.b)] = find(m.a);
   }
   const labels = new Array<number>(k);
@@ -149,7 +149,7 @@ export function applyMergeTrace(k: number, trace: Merge[], threshold: number): n
 export function clusterCountAtThreshold(k: number, trace: Merge[], threshold: number): number {
   let merges = 0;
   for (const m of trace) {
-    if (m.sim < threshold) break;
+    if (m.sim < threshold) { break; }
     merges++;
   }
   return k - merges;
@@ -179,7 +179,7 @@ export function finalizeClusters(
       c = { sum: new Array(micros[i].sum.length).fill(0), count: 0, micros: [], label: labels[i] };
       byLabel.set(labels[i], c);
     }
-    for (let d = 0; d < micros[i].sum.length; d++) c.sum[d] += micros[i].sum[d];
+    for (let d = 0; d < micros[i].sum.length; d++) { c.sum[d] += micros[i].sum[d]; }
     c.count += micros[i].count;
     c.micros.push(i);
   }
@@ -189,7 +189,7 @@ export function finalizeClusters(
   const keptSet = new Set(kept);
 
   for (const c of ordered) {
-    if (keptSet.has(c)) continue;
+    if (keptSet.has(c)) { continue; }
     let bestIdx = -1;
     let bestSim = -1;
     for (let j = 0; j < kept.length; j++) {
@@ -201,7 +201,7 @@ export function finalizeClusters(
     }
     if (bestIdx >= 0 && bestSim >= remapFloor) {
       const t = kept[bestIdx];
-      for (let d = 0; d < t.sum.length; d++) t.sum[d] += c.sum[d];
+      for (let d = 0; d < t.sum.length; d++) { t.sum[d] += c.sum[d]; }
       t.count += c.count;
       t.micros.push(...c.micros);
     }
@@ -210,7 +210,7 @@ export function finalizeClusters(
 
   const microToFinal = new Array<number>(micros.length).fill(-1);
   kept.forEach((c, j) => {
-    for (const m of c.micros) microToFinal[m] = j;
+    for (const m of c.micros) { microToFinal[m] = j; }
   });
   return { microToFinal, clusters: kept.map(({ sum, count, micros: ms }) => ({ sum, count, micros: ms })) };
 }

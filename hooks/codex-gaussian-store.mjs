@@ -4,13 +4,13 @@
 // interactive session), and on Windows a child that tries to outlive Codex is killed with it, so
 // the final turn can't be stored at exit. The sweep extracts whatever earlier sessions left behind
 // at the next start, from the same per-session offsets, so nothing is sent twice.
-import fs from 'fs';
-import path from 'path';
+import fs from 'node:fs';
+import path from 'node:path';
 import { HOME, loadEnv, readStdin, sessionStore, parseTranscript, MIN_NEW_CHARS } from './gaussian-lib.mjs';
 
 const input = await readStdin();
 const { worker, token } = loadEnv();
-if (!worker) process.exit(0);
+if (!worker) { process.exit(0); }
 
 const stateDir = path.join(HOME, '.codex', 'gaussian-state');
 const store = (payload) => sessionStore({
@@ -38,9 +38,9 @@ const walk = (dir) => {
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
   for (const e of entries) {
     const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p);
+    if (e.isDirectory()) { walk(p); }
     else if (e.name.endsWith('.jsonl')) {
-      try { const m = fs.statSync(p).mtimeMs; if (m > cutoff) files.push({ p, m }); } catch { /* vanished */ }
+      try { const m = fs.statSync(p).mtimeMs; if (m > cutoff) { files.push({ p, m });  }} catch { /* vanished */ }
     }
   }
 };
@@ -66,16 +66,16 @@ const meta = (p) => {
 const hasNew = (p, sid) => {
   let offset = 0;
   try { offset = parseInt(fs.readFileSync(path.join(stateDir, `offset_${sid}`), 'utf8'), 10) || 0; } catch { /* none yet */ }
-  try { if (fs.statSync(p).size < offset + MIN_NEW_CHARS) return false; } catch { return false; }
+  try { if (fs.statSync(p).size < offset + MIN_NEW_CHARS) { return false;  }} catch { return false; }
   return parseTranscript(p, offset).length >= MIN_NEW_CHARS;
 };
 
 let done = 0;
 for (const { p } of files) {
-  if (done >= 5) break;
+  if (done >= 5) { break; }
   const m = meta(p);
   const sid = m.session_id || m.id;
-  if (!sid || sid === current || m.thread_source !== 'user' || m.parent_thread_id || !hasNew(p, sid)) continue;
+  if (!sid || sid === current || m.thread_source !== 'user' || m.parent_thread_id || !hasNew(p, sid)) { continue; }
   await store(JSON.stringify({ session_id: sid, transcript_path: p, cwd: m.cwd }));
   done++;
 }

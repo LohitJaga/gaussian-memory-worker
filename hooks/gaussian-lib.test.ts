@@ -155,7 +155,7 @@ describe('buildQueries', () => {
     expect(q.q1).toBe('gm-worker stop hook gate');
     expect(q.q2).toBe('gm-worker stop hook gate');
     expect(q.q3).toBe('gm-worker changed parsetranscript filters');
-    for (const s of [q.q1, q.q2, q.q3]) expect(s).not.toMatch(filler);
+    for (const s of [q.q1, q.q2, q.q3]) { expect(s).not.toMatch(filler); }
   });
 });
 
@@ -214,7 +214,7 @@ describe('codex --sweep slot gate', () => {
     };
     const now = Date.now() / 1000;
     // Five newer sessions between the old 2000-char floor and the real 4000-char one; one older above it.
-    for (let i = 0; i < 5; i++) expect(parseTranscript(rollout(`small${i}`, 7, now - 60 - i), 0).length).toBeGreaterThan(2000);
+    for (let i = 0; i < 5; i++) { expect(parseTranscript(rollout(`small${i}`, 7, now - 60 - i), 0).length).toBeGreaterThan(2000); }
     expect(parseTranscript(path.join(sessions, 'small0.jsonl'), 0).length).toBeLessThan(4000);
     rollout('big', 14, now - 3600);
 

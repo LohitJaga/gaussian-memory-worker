@@ -77,8 +77,8 @@ export function decaySigma(sigma: Float32Array, delta = 0.02): Float32Array {
 
 export function initialSigma(_domain: string, emotionalIntensity = 0.0, dim: number): Float32Array {
   let base = 0.5;
-  if (emotionalIntensity > 0.7) base *= 0.5;
-  else if (emotionalIntensity > 0.4) base *= 0.75;
+  if (emotionalIntensity > 0.7) { base *= 0.5; }
+  else if (emotionalIntensity > 0.4) { base *= 0.75; }
   return new Float32Array(dim).fill(base);
 }
 
@@ -95,21 +95,21 @@ export function meanSigma(sigma: Float32Array): number {
 export function serializeSigma(sigma: Float32Array): string {
   const bytes = new Uint8Array(sigma.buffer, sigma.byteOffset, sigma.byteLength);
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i++) { binary += String.fromCharCode(bytes[i]); }
   return btoa(binary);
 }
 
 export function deserializeSigma(b64: string): Float32Array {
   const binary = atob(b64);
   const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  for (let i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
   return new Float32Array(bytes.buffer);
 }
 
 // Bhattacharyya-based retrieval score in [0,1]. High when query and memory are
 // distributionally similar (low cosine distance + matched uncertainty levels).
 export function distributionalScore(cosineSim: number, querySigma: number, memorySigma: number): number {
-  if (!Number.isFinite(querySigma) || querySigma <= 0 || !Number.isFinite(memorySigma) || memorySigma <= 0) return 0.5;
+  if (!Number.isFinite(querySigma) || querySigma <= 0 || !Number.isFinite(memorySigma) || memorySigma <= 0) { return 0.5; }
   const muDistSq = 2 * (1 - Math.max(0, cosineSim));
   const sigmaAvg = (querySigma + memorySigma) / 2;
   const term1 = 0.125 * muDistSq / sigmaAvg;

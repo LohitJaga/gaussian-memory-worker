@@ -47,18 +47,18 @@ export function deriveAnchorName(text: string): string {
     const raw = tokens[i].replace(/[^a-zA-Z]/g, '');
     if (raw.length >= 4 && /^[A-Z]/.test(raw)) {
       const w = normalizeToken(raw);
-      if (!ANCHOR_STOP.has(w)) return w;
+      if (!ANCHOR_STOP.has(w)) { return w; }
     }
   }
   // Fall back to distinctive content words (skip first token here too)
   for (let i = 1; i < tokens.length; i++) {
     const w = normalizeToken(tokens[i]);
-    if (w.length >= 5 && !ANCHOR_STOP.has(w)) return w;
+    if (w.length >= 5 && !ANCHOR_STOP.has(w)) { return w; }
   }
   // Last resort: any content word including first
   for (const raw of tokens) {
     const w = normalizeToken(raw);
-    if (w.length >= 4 && !ANCHOR_STOP.has(w)) return w;
+    if (w.length >= 4 && !ANCHOR_STOP.has(w)) { return w; }
   }
   return `cluster_${Date.now().toString(36).slice(-4)}`;
 }
@@ -70,7 +70,7 @@ export interface Anchor { name: string; emb: number[] }
 export const REBUILD_DIRTY_KEY = 'cron_rebuild_general_dirty';
 export async function markGeneralDirty(env: Env, rowid: number): Promise<void> {
   const cur = Number(await env.KV.get(REBUILD_DIRTY_KEY)) || 0;
-  if (!cur || rowid < cur) await env.KV.put(REBUILD_DIRTY_KEY, String(rowid));
+  if (!cur || rowid < cur) { await env.KV.put(REBUILD_DIRTY_KEY, String(rowid)); }
 }
 
 export async function loadAnchors(env: Env): Promise<Anchor[]> {
@@ -106,7 +106,7 @@ export function confidentAnchorMatch(mu: number[], anchors: Anchor[]): string | 
   for (const a of anchors) {
     const sim = dotProduct(mu, a.emb);
     if (sim > best) { second = best; best = sim; name = a.name; }
-    else if (sim > second) second = sim;
+    else if (sim > second) { second = sim; }
   }
   return name && best >= ANCHOR_ACCEPT_SIM && best - second >= ANCHOR_MARGIN ? name : null;
 }
@@ -138,7 +138,7 @@ function parseJsonName(result: any, key: string): string | null {
     const match = raw.match(/\{[^}]*\}/);
     if (match) {
       const parsed = JSON.parse(match[0]);
-      if (parsed[key] && typeof parsed[key] === 'string') return cleanDomainName(parsed[key]);
+      if (parsed[key] && typeof parsed[key] === 'string') { return cleanDomainName(parsed[key]); }
     }
   } catch {}
   return null;
@@ -168,8 +168,8 @@ export async function ensureDomainColumns(env: Env): Promise<void> {
 export function resolveLlmDomainChoice(
   choice: string | null, anchors: Anchor[], muArr: number[], atCap: boolean, fallback: string
 ): { domain: string; mintNew: boolean; confident: boolean } {
-  if (!choice) return { domain: fallback, mintNew: false, confident: false };
-  if (choice === 'general') return { domain: 'general', mintNew: false, confident: false };
+  if (!choice) { return { domain: fallback, mintNew: false, confident: false }; }
+  if (choice === 'general') { return { domain: 'general', mintNew: false, confident: false }; }
   const chosen = anchors.find(a => a.name === choice);
   if (chosen) {
     // In-candidate-list picks always clear this (the candidate list is floor-filtered);
@@ -178,7 +178,7 @@ export function resolveLlmDomainChoice(
       ? { domain: choice, mintNew: false, confident: true }
       : { domain: fallback, mintNew: false, confident: false };
   }
-  if (atCap) return { domain: fallback, mintNew: false, confident: false };
+  if (atCap) { return { domain: fallback, mintNew: false, confident: false }; }
   return { domain: choice, mintNew: true, confident: true };
 }
 
@@ -193,7 +193,7 @@ export async function classifyDomainForStore(
   const anchors = await loadAnchors(env);
 
   const direct = confidentAnchorMatch(muArr, anchors);
-  if (direct) return { domain: direct, confident: true };
+  if (direct) { return { domain: direct, confident: true }; }
 
   const best = bestAnchor(muArr, anchors);
 
@@ -234,7 +234,7 @@ Return ONLY valid JSON with no explanation: {"domain":"domain-name-here"}`,
 
     const choice = parseJsonName(result, 'domain');
     const resolved = resolveLlmDomainChoice(choice, anchors, muArr, atCap, fallback);
-    if (!resolved.mintNew) return { domain: resolved.domain, confident: resolved.confident };
+    if (!resolved.mintNew) { return { domain: resolved.domain, confident: resolved.confident }; }
     // Genuinely novel content: seed a new anchor at this memory's embedding.
     // OR IGNORE, not OR REPLACE: on a name collision with an existing anchor,
     // REPLACE wiped its centroid embedding, memory_count, and last_summarized_count.
@@ -262,13 +262,14 @@ export async function classifyBatchDomains(
 ): Promise<string[]> {
   const anchors = await loadAnchors(env);
   const assignments: string[] = new Array(texts.length).fill('general');
-  if (!anchors.length) return assignments;
+  if (!anchors.length) { return assignments; }
 
   const muArrs = mus.map(m => Array.from(m));
   const pending: number[] = [];
   for (let i = 0; i < texts.length; i++) {
     const best = bestAnchor(muArrs[i], anchors);
-    if (!best || best.sim < ANCHOR_FLOOR_SIM) continue; // genuinely unrelated → general
+    if (!best || best.sim < ANCHOR_FLOOR_SIM) { continue; // genuinely unrelated → general
+}
     if (best.sim >= ANCHOR_ACCEPT_SIM) {
       assignments[i] = best.name;
     } else {
@@ -281,7 +282,7 @@ export async function classifyBatchDomains(
   const nameList = [...names].join(', ');
   const GROUP = 10;
   for (let g = 0; g < pending.length; g += GROUP) {
-    if (Date.now() - startTime > timeBudgetMs) break;
+    if (Date.now() - startTime > timeBudgetMs) { break; }
     const group = pending.slice(g, g + GROUP);
     const numbered = group.map((idx, j) => `${j + 1}. ${texts[idx].slice(0, 400)}`).join('\n');
     try {
@@ -342,7 +343,7 @@ Return ONLY valid JSON with no explanation: {"name":"domain-name-here"}`,
 export async function updateDomainCentroid(domainName: string, mu: Float32Array, env: Env, ctx?: ExecutionContext): Promise<void> {
   // 'general' is a holding pen fixed by the nightly cron, never an anchor —
   // an anchor row for it would attract nearest-anchor assignments forever.
-  if (domainName === 'general') return;
+  if (domainName === 'general') { return; }
   await ensureDomainColumns(env);
   const existing = await env.DB.prepare(
     'SELECT embedding, memory_count FROM domain_anchors WHERE name = ?'
@@ -354,7 +355,7 @@ export async function updateDomainCentroid(domainName: string, mu: Float32Array,
     if ((totalDomains?.n ?? 0) >= DOMAIN_CAP) {
       const anchors = await loadAnchors(env);
       const best = bestAnchor(Array.from(mu), anchors);
-      if (best) await updateDomainCentroid(best.name, mu, env);
+      if (best) { await updateDomainCentroid(best.name, mu, env); }
       return;
     }
     await env.DB.prepare(
@@ -403,7 +404,7 @@ export async function refreshDomainSummary(domainName: string, newCount: number,
     : null;
 
   const facts = ((fallback ?? rows).results ?? []).map(r => r.text).join('\n');
-  if (!facts) return;
+  if (!facts) { return; }
 
   const result = await callAI(env, SMALL_MODEL, {
     messages: [

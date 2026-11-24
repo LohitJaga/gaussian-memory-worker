@@ -90,7 +90,7 @@ describe('updateDecay', () => {
 describe('updateDecay paging', () => {
   it('pages through the table across runs and never rewrites capped rows', async () => {
     db.exec('BEGIN');
-    for (let i = 0; i < 1000; i++) mem(`r${i}`, `memory ${i}`, 1, i === 700 ? sigma(SIGMA_CAP) : sigma(0.5));
+    for (let i = 0; i < 1000; i++) { mem(`r${i}`, `memory ${i}`, 1, i === 700 ? sigma(SIGMA_CAP) : sigma(0.5)); }
     db.exec('COMMIT');
     const touched = () => new Set(writes.filter(w => w.sql.startsWith('UPDATE memories SET sigma_diagonal')).map(w => w.params[1] as string));
 
@@ -166,10 +166,10 @@ describe('cronRebuildBatch: anchors and dirty rows', () => {
   });
 
   it('singleton cleanup keeps the cursor for rows moved to real anchors and rewinds only to rows moved to general', async () => {
-    for (const id of ['t1', 't2', 't3']) mem(id, `tech ${id}`, 3);
+    for (const id of ['t1', 't2', 't3']) { mem(id, `tech ${id}`, 3); }
     mem('tiny-a', 'tiny related note', 3, sigma(0.5), 'episodic', 'tiny');
     mem('tiny-b', 'tiny unrelated note', 3, sigma(0.5), 'episodic', 'tiny');
-    for (const id of ['g1', 'g2', 'g3']) mem(id, `general ${id}`, 3, sigma(0.5), 'episodic', 'general');
+    for (const id of ['g1', 'g2', 'g3']) { mem(id, `general ${id}`, 3, sigma(0.5), 'episodic', 'general'); }
     await cronRebuildBatch(env(), 2000, 60_000);
     expect(mocks.classified).toEqual(['general g1', 'general g2', 'general g3']);
 
@@ -186,8 +186,8 @@ describe('cronRebuildBatch: anchors and dirty rows', () => {
   });
 
   it('singleton cleanup that only moves rows to real anchors leaves the cursor alone', async () => {
-    for (const id of ['t1', 't2', 't3']) mem(id, `tech ${id}`, 3);
-    for (const id of ['g1', 'g2', 'g3']) mem(id, `general ${id}`, 3, sigma(0.5), 'episodic', 'general');
+    for (const id of ['t1', 't2', 't3']) { mem(id, `tech ${id}`, 3); }
+    for (const id of ['g1', 'g2', 'g3']) { mem(id, `general ${id}`, 3, sigma(0.5), 'episodic', 'general'); }
     mem('tiny-a', 'tiny related note', 3, sigma(0.5), 'episodic', 'tiny');
     await cronRebuildBatch(env(), 2000, 60_000);
     await cleanupSingletons(env());

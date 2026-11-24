@@ -7,10 +7,11 @@
     "gaussian-memory": "./bin/gaussian-memory.js"
   },
   "scripts": {
-    "test": "vitest run src/gaussian.test.ts src/props.test.ts src/cluster.test.ts src/microcluster.test.ts src/domain.test.ts src/retrieval.test.ts src/storage.test.ts src/ai.test.ts src/judge.test.ts src/extract.test.ts src/cron.test.ts src/index.test.ts hooks/redact.test.ts hooks/gaussian-lib.test.ts",
+    "test": "vitest run --exclude src/e2e.test.ts --exclude .claude/** --exclude verify/**",
     "test:e2e": "vitest run src/e2e.test.ts",
-    "lint": "biome check src/",
-    "typecheck": "tsc --noEmit"
+    "lint": "biome lint src/ hooks/ bin/",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "keywords": [
     "mcp",

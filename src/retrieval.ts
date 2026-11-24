@@ -30,7 +30,7 @@ async function getDomainSizeMap(env: Env): Promise<Map<string, number>> {
   const rows = await env.DB.prepare('SELECT domain, COUNT(*) as cnt FROM memories GROUP BY domain')
     .all<{ domain: string; cnt: number }>().catch(() => ({ results: [] as { domain: string; cnt: number }[] }));
   const map: Record<string, number> = {};
-  for (const r of rows.results) map[r.domain] = r.cnt;
+  for (const r of rows.results) { map[r.domain] = r.cnt; }
   await env.KV.put(DOMAIN_SIZE_CACHE_KEY, JSON.stringify(map), { expirationTtl: DOMAIN_SIZE_CACHE_TTL }).catch(() => {});
   return new Map(Object.entries(map));
 }
@@ -69,13 +69,13 @@ export function minMaxNormalize(arr: number[]): number[] {
 // compete on their own boosts, not win or lose on a fake cosine).
 export function normalizeCosineBatch(items: { cosineWeighted: number; syntheticCos: number | null }[]): number[] {
   const realIdx: number[] = [];
-  for (let i = 0; i < items.length; i++) if (items[i].syntheticCos === null) realIdx.push(i);
+  for (let i = 0; i < items.length; i++) { if (items[i].syntheticCos === null) { realIdx.push(i); } }
   const realNorm = minMaxNormalize(realIdx.map(i => items[i].cosineWeighted));
   const out = new Array<number>(items.length).fill(0);
   realIdx.forEach((i, j) => { out[i] = realNorm[j]; });
   for (let i = 0; i < items.length; i++) {
     const s = items[i].syntheticCos;
-    if (s !== null) out[i] = s;
+    if (s !== null) { out[i] = s; }
   }
   return out;
 }
@@ -90,8 +90,8 @@ export function tokenize(s: string): Set<string> {
 }
 
 export function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
-  if (!a.size || !b.size) return 0;
-  let inter = 0; for (const w of a) if (b.has(w)) inter++;
+  if (!a.size || !b.size) { return 0; }
+  let inter = 0; for (const w of a) { if (b.has(w)) { inter++; } }
   return inter / (a.size + b.size - inter);
 }
 
@@ -132,24 +132,24 @@ export function groupSimilarByCosine<T extends { vector: number[] }>(
   const n = items.length;
   const parent = Array.from({ length: n }, (_, i) => i);
   const find = (x: number): number => {
-    if (parent[x] !== x) parent[x] = find(parent[x]);
+    if (parent[x] !== x) { parent[x] = find(parent[x]); }
     return parent[x];
   };
   const union = (a: number, b: number) => {
     const ra = find(a), rb = find(b);
-    if (ra !== rb) parent[ra] = rb;
+    if (ra !== rb) { parent[ra] = rb; }
   };
 
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
-      if (dotProduct(items[i].vector, items[j].vector) > threshold) union(i, j);
+      if (dotProduct(items[i].vector, items[j].vector) > threshold) { union(i, j); }
     }
   }
 
   const groups = new Map<number, T[]>();
   for (let i = 0; i < n; i++) {
     const root = find(i);
-    if (!groups.has(root)) groups.set(root, []);
+    if (!groups.has(root)) { groups.set(root, []); }
     groups.get(root)?.push(items[i]);
   }
   return Array.from(groups.values()).filter(g => g.length > 1);
@@ -185,10 +185,10 @@ export function applyDiversityCap<T extends { id?: string; type: string; cluster
     const cc = m.cluster_id ? (clusterCounts.get(m.cluster_id) ?? 0) : 0;
     const typeLimit = m.type === 'session' ? sessionLimit : otherTypeLimit;
     const exempt = m.id !== undefined && exemptIds.has(m.id);
-    if (!exempt && (tc >= typeLimit || (m.cluster_id && cc >= clusterLimit))) continue;
+    if (!exempt && (tc >= typeLimit || (m.cluster_id && cc >= clusterLimit))) { continue; }
     out.push(m);
     typeCounts.set(m.type, tc + 1);
-    if (m.cluster_id) clusterCounts.set(m.cluster_id, cc + 1);
+    if (m.cluster_id) { clusterCounts.set(m.cluster_id, cc + 1); }
   }
   return out;
 }
@@ -201,7 +201,7 @@ export function applyDiversityCap<T extends { id?: string; type: string; cluster
 // Shared by all 3 project-scoped queries in retrieve() so strict-mode support can't land in only
 // some of them.
 export function projectScopeClause(project: string, strictProject = false): { clause: string; param: string | null } {
-  if (project === 'default') return { clause: '', param: null };
+  if (project === 'default') { return { clause: '', param: null }; }
   const clause = strictProject ? 'AND project = ?' : `AND (project = ? OR project = 'default')`;
   return { clause, param: project };
 }
@@ -242,10 +242,10 @@ async function queryVectorizeScoped(
     env.VECTORIZE.query(vector, { ...opts, topK: defaultBudget, filter: { project: 'default' } }),
   ]);
   const merged = new Map<string, VectorizeMatch>();
-  for (const m of projectResult.matches) merged.set(m.id, m);
+  for (const m of projectResult.matches) { merged.set(m.id, m); }
   for (const m of defaultResult.matches) {
     const existing = merged.get(m.id);
-    if (!existing || (m.score ?? 0) > (existing.score ?? 0)) merged.set(m.id, m);
+    if (!existing || (m.score ?? 0) > (existing.score ?? 0)) { merged.set(m.id, m); }
   }
   const matches = [...merged.values()].sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
   return { matches, count: matches.length };
@@ -260,13 +260,13 @@ async function queryVectorizeScoped(
 export async function baselineRetrieve(
   query: string, topK: number, env: Env, project: string = 'default', strictProject = false
 ): Promise<{ id: string; score: number; text: string; domain: string; type: string }[]> {
-  if (!query?.trim()) return [];
+  if (!query?.trim()) { return []; }
 
   const qvec = await embed(query, env);
   const matches = (await queryVectorizeScoped(
     env, Array.from(qvec), { topK, returnValues: false, returnMetadata: 'none' }, project, strictProject
   )).matches ?? [];
-  if (!matches.length) return [];
+  if (!matches.length) { return []; }
 
   const ids = matches.map(m => m.id);
   const placeholders = ids.map(() => '?').join(',');
@@ -289,7 +289,7 @@ export async function baselineRetrieve(
 const D1_ID_CHUNK = 90; // below D1's 100-parameter cap, leaving room for project/time binds
 export function chunk<T>(xs: T[], size: number): T[][] {
   const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += size) out.push(xs.slice(i, i + size));
+  for (let i = 0; i < xs.length; i += size) { out.push(xs.slice(i, i + size)); }
   return out;
 }
 
@@ -339,7 +339,7 @@ export async function reinforceAccessed(
   env: Env, domainSizeMap: Map<string, number>
 ): Promise<void> {
   const targets = mems.filter(m => m.type !== 'session');
-  if (!targets.length) return;
+  if (!targets.length) { return; }
   const now = Math.floor(Date.now() / 1000);
   const writeStmts: D1PreparedStatement[] = [];
   for (const mem of targets) {
@@ -373,8 +373,8 @@ export function lowInfoPenalty(text: string): number {
   const toks = text.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
   // Numbers, dates and 'ago' carry no fact on their own, so they don't dilute the meta share.
   const content = toks.filter(t => !LOW_INFO_STOPWORDS.has(t) && t !== 'ago' && !/^\d+(-\d+)*$/.test(t));
-  if (isJunkFact(text)) return LOW_INFO_FACTOR;
-  if (!content.length) return 1;
+  if (isJunkFact(text)) { return LOW_INFO_FACTOR; }
+  if (!content.length) { return 1; }
   const meta = content.filter(t => META_TOKENS.has(t)).length;
   return meta / content.length > LOW_INFO_META_SHARE ? LOW_INFO_FACTOR : 1;
 }
@@ -394,7 +394,7 @@ export async function retrieve(
   opts: { frozen?: boolean; reinforce?: boolean; trace?: Record<string, unknown>; variant?: RetrievalVariant; context?: string } = {}
 ): Promise<{ id: string; score: number; text: string; domain: string; type: string; activated?: boolean; sigma?: number }[]> {
   // Empty/whitespace query: embedding it is meaningless and may throw — return no results.
-  if (!query?.trim()) return [];
+  if (!query?.trim()) { return []; }
   const v = { ...DEFAULT_VARIANT, ...opts.variant };
   // Jev is opt-in (JEV_RERANK = "on"): it bills through AI Gateway credits. Without it, run the
   // pipeline that was measured without a reranker (gated σ, no wide pool / trim / expansions), unless a
@@ -532,7 +532,7 @@ export async function retrieve(
     const mainIds = new Set((ftsResults.results ?? []).map(r => r.id));
     let expOnly = 0;
     const expRows = (exp.results ?? []).filter(r => mainIds.has(r.id) || !(v.expCap > 0) || ++expOnly <= v.expCap);
-    for (const r of [...(ftsResults.results ?? []), ...expRows]) best.set(r.id, Math.max(best.get(r.id) ?? -Infinity, r.bm25_score ?? 0));
+    for (const r of [...(ftsResults.results ?? []), ...expRows]) { best.set(r.id, Math.max(best.get(r.id) ?? -Infinity, r.bm25_score ?? 0)); }
     ftsResults = { ...ftsResults, results: [...best.entries()].sort((a, b) => b[1] - a[1]).map(([id, bm25_score]) => ({ id, bm25_score })) } as typeof ftsResults;
   }
 
@@ -551,7 +551,7 @@ export async function retrieve(
     if (querySigmaVal > 0.6 && queryOpts.topK < 50) {
       vecFinal = await queryVectorizeScoped(env, Array.from(qvec), { ...queryOpts, topK: 50 }, project, strictProject);
     }
-    if (querySigmaVal <= 0.35 && entityTokens.length > 0) hotAccessIds = [];
+    if (querySigmaVal <= 0.35 && entityTokens.length > 0) { hotAccessIds = []; }
   }
 
   // wide (bench switch): a second vector query for the top 100 ids (no values, so the 50 cap doesn't
@@ -571,7 +571,7 @@ export async function retrieve(
     const tops = (vecFinal.matches ?? []).slice(0, 3).filter(m => m.values && (m.values as ArrayLike<number>).length);
     if (tops.length) {
       const q2 = Array.from(qvec);
-      for (const m of tops) { const mv = Array.from(m.values as ArrayLike<number>); for (let i = 0; i < q2.length; i++) q2[i] += (v.prf / tops.length) * mv[i]; }
+      for (const m of tops) { const mv = Array.from(m.values as ArrayLike<number>); for (let i = 0; i < q2.length; i++) { q2[i] += (v.prf / tops.length) * mv[i];  }}
       const n = Math.sqrt(q2.reduce((a, x) => a + x * x, 0)) || 1;
       extraVecs.push(new Float32Array(q2.map(x => x / n)));
     }
@@ -583,16 +583,16 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       max_tokens: 60,
     }).catch(() => null) as any;
     const note = aiText(r).trim();
-    if (note) extraVecs.push(await embed(note, env));
+    if (note) { extraVecs.push(await embed(note, env)); }
   }
   if (extraVecs.length) {
     const merged = new Map<string, VectorizeMatch>();
-    for (const m of vecFinal.matches ?? []) merged.set(m.id, m);
+    for (const m of vecFinal.matches ?? []) { merged.set(m.id, m); }
     for (const ev of extraVecs) {
       const res = await queryVectorizeScoped(env, Array.from(ev), queryOpts, project, strictProject);
       for (const m of res.matches ?? []) {
         const prev = merged.get(m.id);
-        if (!prev || (m.score ?? 0) > (prev.score ?? 0)) merged.set(m.id, m);
+        if (!prev || (m.score ?? 0) > (prev.score ?? 0)) { merged.set(m.id, m); }
       }
     }
     const matches = [...merged.values()].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 50);
@@ -626,7 +626,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
 
   // BM25 score map — negated so higher = better match (FTS5 rank is negative)
   const bm25Map = new Map<string, number>();
-  for (const r of (ftsResults.results ?? [])) bm25Map.set(r.id, r.bm25_score ?? 0);
+  for (const r of (ftsResults.results ?? [])) { bm25Map.set(r.id, r.bm25_score ?? 0); }
 
   // RRF fusion (k=60): combine vector ranks + FTS5 ranks for candidate set ordering
   const rrfScores = rrfMerge([
@@ -679,7 +679,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   const mergedSet = new Set(mergedIds);
   const hotOnlyIds = hotIds.filter(id => !mergedSet.has(id));
 
-  if (!results.matches.length && !ftsOnlyIds.length && !hotOnlyIds.length && !temporalOnlyIds.length) return [];
+  if (!results.matches.length && !ftsOnlyIds.length && !hotOnlyIds.length && !temporalOnlyIds.length) { return []; }
 
   // Entity boost — Mem0-style: embed each entity, query Vectorize, boost memories that appear
   // Attenuated by spread (more entity hits = lower individual boost, same as Mem0)
@@ -741,15 +741,15 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Temporal 0.5 > cluster-routed 0.45 (membership is weaker evidence than a date cue) >
   // access-frequency 0.35 (zero embedding relation by construction — wins on its boosts).
   const syntheticCosMap = new Map<string, number>();
-  for (const id of temporalOnlyIds) { if (!cosineMap.has(id)) syntheticCosMap.set(id, 0.5); }
-  for (const id of clusterOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) syntheticCosMap.set(id, 0.45); }
-  for (const id of hotAccessOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) syntheticCosMap.set(id, 0.35); }
+  for (const id of temporalOnlyIds) { if (!cosineMap.has(id)) { syntheticCosMap.set(id, 0.5);  }}
+  for (const id of clusterOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.45);  }}
+  for (const id of hotAccessOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.35);  }}
   // normFix (default on, switchable for bench A/B): keyword-only and hot-tier-only candidates have no real
   // cosine; without a synthetic value they enter min-max as cos=0, become the batch
   // minimum, and squeeze the real hits' range. FTS-only carries real keyword evidence.
   if (v.normFix) {
-    for (const id of ftsOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) syntheticCosMap.set(id, 0.4); }
-    for (const id of hotOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) syntheticCosMap.set(id, 0.3); }
+    for (const id of ftsOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.4);  }}
+    for (const id of hotOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.3);  }}
   }
   const vectorMap = new Map(results.matches.map(m => [m.id, m.values as number[] ?? []]));
 
@@ -767,9 +767,9 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     const entityToMembers = new Map<string, Set<string>>();
     const memToEntities = new Map<string, Set<string>>();
     for (const r of entRows.results ?? []) {
-      if (!entityToMembers.has(r.entity_id)) entityToMembers.set(r.entity_id, new Set());
+      if (!entityToMembers.has(r.entity_id)) { entityToMembers.set(r.entity_id, new Set()); }
       entityToMembers.get(r.entity_id)?.add(r.memory_id);
-      if (!memToEntities.has(r.memory_id)) memToEntities.set(r.memory_id, new Set());
+      if (!memToEntities.has(r.memory_id)) { memToEntities.set(r.memory_id, new Set()); }
       memToEntities.get(r.memory_id)?.add(r.entity_id);
     }
 
@@ -799,10 +799,14 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // These get entity-boosted into top results despite having zero semantic value.
   const qualityRows = (rows.results ?? []).filter(row => {
     const t = (row.text ?? '').trim();
-    if (t.length < 30) return false;                        // bare strings, IDs, names
-    if (/^https?:\/\//.test(t)) return false;              // raw URLs
-    if (/^[a-zA-Z0-9_.-]+$/.test(t)) return false;         // single token (file/package name)
-    if ((t.match(/\s/g) ?? []).length < 3) return false;   // fewer than 4 words
+    if (t.length < 30) { return false;                        // bare strings, IDs, names
+}
+    if (/^https?:\/\//.test(t)) { return false;              // raw URLs
+}
+    if (/^[a-zA-Z0-9_.-]+$/.test(t)) { return false;         // single token (file/package name)
+}
+    if ((t.match(/\s/g) ?? []).length < 3) { return false;   // fewer than 4 words
+}
     return true;
   });
 
@@ -847,7 +851,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       const targetSec = nowSec - temporalWindowDays * 86400;
       const windowSec = 2 * 86400;
       const dist = Math.abs((row.timestamp ?? 0) - targetSec);
-      if (dist <= windowSec) temporalBoost = 0.35 * (1 - dist / windowSec);
+      if (dist <= windowSec) { temporalBoost = 0.35 * (1 - dist / windowSec); }
     }
     // Bhattacharyya distribution overlap: measures how well query and memory uncertainty match.
     const currentSigma = meanSigma(memSigma);
@@ -878,11 +882,11 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       ? Math.min(0.15, 0.04 * Math.log2(row.text.length / 500))
       : 0;
     const primaryScore = baseScore * lowInfoPenalty(row.text) * (1 - sessionLengthPenalty) * (v.noBhatt || noSig ? 1 : Math.min(v.bhatt[3], Math.max(v.bhatt[2], bhattMultiplier)));
-    if (opts.trace || v.lanes > 0) featRows.push({
+    if (opts.trace || v.lanes > 0) { featRows.push({
       id: row.id.slice(0, 8), cos: normCosine[i], rc: rawCandidates[i].syntheticCos === null ? rawCandidates[i].cosineSim : -1,
       bm25: normBm25[i], rec: normRecency[i], acc: normAccess[i],
       boost: entityBoost + rrfBoost + cohesionBonus + temporalBoost, bhatt: bhattScore, msig: currentSigma, pen: sessionLengthPenalty, primary: primaryScore,
-    });
+    }); }
     const ageSeconds = nowSec - (row.timestamp ?? 0);
     return {
       id: row.id,
@@ -916,7 +920,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       const sims = anchors
         .filter(a => a.id !== c.id)
         .map(a => dotProduct(a.vector, c.vector));
-      if (sims.length) neighborScore = sims.reduce((s, v) => s + v, 0) / sims.length;
+      if (sims.length) { neighborScore = sims.reduce((s, v) => s + v, 0) / sims.length; }
     }
 
     // Sigma weight: sharp memories (low sigma) radiate stronger activation
@@ -957,7 +961,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // This makes σ load-bearing without filtering — can't return empty results.
   scored.sort((a, b) => {
     const diff = b.score - a.score;
-    if (Math.abs(diff) > 0.05) return diff;
+    if (Math.abs(diff) > 0.05) { return diff; }
     return noSig ? diff : meanSigma(a.sigma) - meanSigma(b.sigma); // lower σ wins ties
   });
 
@@ -996,9 +1000,9 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       }
     }
     // Seal all matched IDs after processing the full hop so cross-frontier best-score wins.
-    for (const id of newMatches.keys()) seenIds.add(id);
+    for (const id of newMatches.keys()) { seenIds.add(id); }
 
-    if (newMatches.size === 0) break;
+    if (newMatches.size === 0) { break; }
 
     const newIds = [...newMatches.keys()];
     // Mirror the main fetch's project scoping.
@@ -1015,11 +1019,11 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     frontier = [];
     for (const row of newRows.results ?? []) {
       const isFileEdit = /^(Edited:|Worked on .+edited|Ran:)/i.test(row.text);
-      if (isFileEdit) continue;
+      if (isFileEdit) { continue; }
       // Apply the same quality gate as the primary candidate path so BFS can't
       // re-surface items that were already rejected by quality filtering.
       const t = (row.text ?? '').trim();
-      if (t.length < 30 || /^https?:\/\//.test(t) || /^[a-zA-Z0-9_.-]+$/.test(t) || (t.match(/\s/g) ?? []).length < 3) continue;
+      if (t.length < 30 || /^https?:\/\//.test(t) || /^[a-zA-Z0-9_.-]+$/.test(t) || (t.match(/\s/g) ?? []).length < 3) { continue; }
       const memSigma = safeDeserializeSigma(row.sigma_diagonal);
       // biome-ignore lint/style/noNonNullAssertion: row.id comes from newIds, which is newMatches.keys()
       const match = newMatches.get(row.id)!;
@@ -1142,7 +1146,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     const relOf = new Map(featRows.map(f => [f.id as string, 0.85 * (f.cos as number) + 0.15 * (f.bm25 as number)]));
     const inTop = new Set(top.map(c => c.id));
     const byRel = kept.filter(c => relOf.has(c.id.slice(0, 8))).sort((a, b) => (relOf.get(b.id.slice(0, 8)) ?? 0) - (relOf.get(a.id.slice(0, 8)) ?? 0));
-    for (const c of byRel.slice(0, v.lanes)) if (!inTop.has(c.id)) top.push(c);
+    for (const c of byRel.slice(0, v.lanes)) { if (!inTop.has(c.id)) { top.push(c); } }
   }
 
   // Append activated associations not already in results
@@ -1154,7 +1158,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Skip if it already made the cut — top can extend past index topK, so without
   // this check the same memory could be injected twice.
   const suppressed = kept.slice(topK).find(c => c.contradiction && (c as any).primaryScore > 0.7 && !topIdSet.has(c.id));
-  if (suppressed) top.push(suppressed);
+  if (suppressed) { top.push(suppressed); }
 
   // Temporal de-biasing: activation clusters can drown temporal hits even with a score boost.
   // Guarantee up to 2 session summaries from the temporal window make it into results.
@@ -1271,7 +1275,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   const diversityCapped = applyDiversityCap(finalTop, 2, v.typeCap, 3, capExemptIds);
   // If diversity cap is too aggressive (< 2 results), fall back to finalTop
   let postDiversity = diversityCapped.length >= 2 ? diversityCapped : finalTop;
-  if (v.resort) postDiversity = [...postDiversity].sort((a, b) => b.score - a.score);
+  if (v.resort) { postDiversity = [...postDiversity].sort((a, b) => b.score - a.score); }
   // Guaranteed slots (temporal session summaries, injected-source picks) sit below the Jev-respaced
   // scores after resort, so a plain slice would always drop them; they ride along past the trim (max 3).
   if (v.trim > 0) {
@@ -1292,7 +1296,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   }
 
   // Sharpen accessed memories, only when the caller asked to reinforce (see opts.reinforce).
-  if (opts.reinforce === true && !opts.frozen) await reinforceAccessed(postDiversity, env, domainSizeMap);
+  if (opts.reinforce === true && !opts.frozen) { await reinforceAccessed(postDiversity, env, domainSizeMap); }
 
   // Check memory_relations: mark superseded memories so caller knows they've been replaced
   const topIds = postDiversity.map(m => m.id);
@@ -1301,7 +1305,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     const relRows = await env.DB.prepare(
       `SELECT to_id FROM memory_relations WHERE relation_type = 'supersedes' AND to_id IN (${topIds.map(() => '?').join(',')})`
     ).bind(...topIds).all<{ to_id: string }>();
-    for (const r of relRows.results ?? []) supersededSet.add(r.to_id);
+    for (const r of relRows.results ?? []) { supersededSet.add(r.to_id); }
   }
 
   return postDiversity.map(m => {

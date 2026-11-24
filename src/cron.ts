@@ -37,7 +37,8 @@ export async function updateDecay(env: Env): Promise<{ decayed: number }> {
 
   for (const row of batch) {
     const old = deserializeSigma(row.sigma_diagonal);
-    if (meanSigma(old) >= SIGMA_CAP) continue; // already at the cap: nothing to write
+    if (meanSigma(old) >= SIGMA_CAP) { continue; // already at the cap: nothing to write
+}
     const stability = 1 + Math.log((row.access_count ?? 0) + 1);
     const effectiveDelta = 0.02 / stability;
     const sigma = decaySigma(old, effectiveDelta).map(v => Math.min(v, SIGMA_CAP));
@@ -67,13 +68,13 @@ export async function cronRebuildBatch(env: Env, rowLimit: number, timeBudgetMs:
   // Each row is retried once: a KV rowid cursor skips rows already tried, so rows that really are
   // 'general' aren't re-embedded and re-classified every night (no schema column needed).
   // No anchors means classifyBatchDomains can only answer 'general': leave the cursor where it is.
-  if (!(await env.DB.prepare('SELECT 1 AS x FROM domain_anchors LIMIT 1').first())) return;
+  if (!(await env.DB.prepare('SELECT 1 AS x FROM domain_anchors LIMIT 1').first())) { return; }
   // Rows set to 'general' outside this batch (REBUILD_DIRTY_KEY) may sit behind the cursor: rewind once.
   const dirty = await env.KV.get(REBUILD_DIRTY_KEY);
   let cursor = Number(await env.KV.get(REBUILD_CURSOR_KEY)) || 0;
-  if (dirty && Number(dirty) <= cursor) cursor = Number(dirty) - 1;
+  if (dirty && Number(dirty) <= cursor) { cursor = Number(dirty) - 1; }
   const clearDirty = async () => {
-    if (dirty && (await env.KV.get(REBUILD_DIRTY_KEY)) === dirty) await env.KV.delete(REBUILD_DIRTY_KEY);
+    if (dirty && (await env.KV.get(REBUILD_DIRTY_KEY)) === dirty) { await env.KV.delete(REBUILD_DIRTY_KEY); }
   };
   const rows = await env.DB.prepare(
     "SELECT rowid AS rid, id, text, domain, memory_type, project FROM memories WHERE domain = 'general' AND rowid > ? ORDER BY rowid LIMIT ?"
@@ -104,7 +105,7 @@ export async function pruneJunkMemories(env: Env): Promise<number> {
   `).bind(cutoff, ...META_STARTER_PREFIXES.map(p => `${p}%`)).all<{ id: string; text: string }>();
 
   const ids = (rows.results ?? []).filter(r => isJunkFact(r.text)).map(r => r.id);
-  if (!ids.length) return 0;
+  if (!ids.length) { return 0; }
 
   // 100, not 500: now 5 delete statements per id (memories/fts/relations/entities/
   // sigma_history) — D1's free-tier batch cap is 1,000 statements per .batch() call.
@@ -130,13 +131,13 @@ export async function deduplicateRecentMemories(env: Env, windowSec = 86400, thr
   ).bind(since).all<{ id: string; text: string; project: string }>();
 
   const rows = recent.results ?? [];
-  if (rows.length === 0) return 'No recent memories to dedup.';
+  if (rows.length === 0) { return 'No recent memories to dedup.'; }
 
   const mus = await batchEmbed(rows.map(r => r.text), env);
   const toDelete: string[] = [];
   const deleted = new Set<string>();
   for (let i = 0; i < rows.length; i++) {
-    if (deleted.has(rows[i].id)) continue;
+    if (deleted.has(rows[i].id)) { continue; }
     const rowProject = rows[i].project ?? 'default';
     // Project filter narrows the (small, topK=2) candidate window to same-project matches at
     // the ANN stage — the matchProject check below is now belt-and-suspenders, not the only guard.
@@ -152,7 +153,7 @@ export async function deduplicateRecentMemories(env: Env, windowSec = 86400, thr
     }
   }
 
-  if (toDelete.length === 0) return 'No duplicates in last 24h.';
+  if (toDelete.length === 0) { return 'No duplicates in last 24h.'; }
 
   // 100, not 500: now 5 delete statements per id — D1's free-tier batch cap is
   // 1,000 statements per .batch() call.
@@ -180,14 +181,14 @@ export async function deduplicateColdMemories(env: Env): Promise<string> {
   ).all<{ id: string; text: string; project: string }>();
 
   const cold = rows.results ?? [];
-  if (!cold.length) return 'No cold memories to dedup.';
+  if (!cold.length) { return 'No cold memories to dedup.'; }
 
   const mus = await batchEmbed(cold.map(r => r.text), env);
   const toDelete: string[] = [];
   const deleted = new Set<string>();
 
   for (let i = 0; i < cold.length; i++) {
-    if (deleted.has(cold[i].id)) continue;
+    if (deleted.has(cold[i].id)) { continue; }
     const rowProject = cold[i].project ?? 'default';
     // Project filter narrows the (small, topK=3) candidate window to same-project matches at
     // the ANN stage — the matchProject check below is now belt-and-suspenders, not the only guard.
@@ -205,7 +206,7 @@ export async function deduplicateColdMemories(env: Env): Promise<string> {
     }
   }
 
-  if (!toDelete.length) return 'No cold duplicates found.';
+  if (!toDelete.length) { return 'No cold duplicates found.'; }
 
   // 100, not 500: now 5 delete statements per id — D1's free-tier batch cap is
   // 1,000 statements per .batch() call.
@@ -231,7 +232,7 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
     'SELECT domain, COUNT(*) as cnt FROM memories GROUP BY domain'
   ).all<{ domain: string; cnt: number }>();
   const countMap = new Map<string, number>();
-  for (const row of domainCounts.results ?? []) countMap.set(row.domain, row.cnt);
+  for (const row of domainCounts.results ?? []) { countMap.set(row.domain, row.cnt); }
 
   const allAnchors = await env.DB.prepare(
     'SELECT name, embedding, memory_count FROM domain_anchors'
@@ -239,7 +240,7 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
   const allAnchorList = allAnchors.results ?? [];
 
   const anchoredDomains = allAnchorList.filter(a => (countMap.get(a.name) ?? 0) >= minCount);
-  if (anchoredDomains.length === 0) return 'No anchored domains — run memory_rebuild_domains first.';
+  if (anchoredDomains.length === 0) { return 'No anchored domains — run memory_rebuild_domains first.'; }
 
   const singletonNames: string[] = allAnchorList
     .filter(a => (countMap.get(a.name) ?? 0) < minCount)
@@ -247,10 +248,10 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
 
   const anchoredSet = new Set(allAnchorList.map(a => a.name));
   for (const [domain, cnt] of countMap) {
-    if (!anchoredSet.has(domain) && cnt < minCount) singletonNames.push(domain);
+    if (!anchoredSet.has(domain) && cnt < minCount) { singletonNames.push(domain); }
   }
 
-  if (singletonNames.length === 0) return `No singleton domains (all have >= ${minCount} memories).`;
+  if (singletonNames.length === 0) { return `No singleton domains (all have >= ${minCount} memories).`; }
 
   let totalReassigned = 0;
   let minGeneralRid = Infinity;
@@ -268,7 +269,7 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
     ).bind(singletonName).all<{ rid: number; id: string; text: string; memory_type: string; project: string }>();
 
     const batch = memories.results ?? [];
-    if (batch.length === 0) continue;
+    if (batch.length === 0) { continue; }
 
     const mus = await batchEmbed(batch.map(r => r.text), env);
 
@@ -288,15 +289,15 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
         metadata: { domain: bestDomain, memory_type: batch[i].memory_type, project: batch[i].project ?? 'default' },
       });
       totalReassigned++;
-      if (bestDomain === 'general' && batch[i].rid < minGeneralRid) minGeneralRid = batch[i].rid;
+      if (bestDomain === 'general' && batch[i].rid < minGeneralRid) { minGeneralRid = batch[i].rid; }
     }
   }
 
-  for (let i = 0; i < d1Updates.length; i += 500) await env.DB.batch(d1Updates.slice(i, i + 500));
-  if (vectorizeUpdates.length > 0) await env.VECTORIZE.upsert(vectorizeUpdates);
+  for (let i = 0; i < d1Updates.length; i += 500) { await env.DB.batch(d1Updates.slice(i, i + 500)); }
+  if (vectorizeUpdates.length > 0) { await env.VECTORIZE.upsert(vectorizeUpdates); }
   // Rows just moved into 'general' may sit behind the rebuild cursor; mark the lowest so
   // cronRebuildBatch gives them their one classification attempt (rows moved to real anchors don't).
-  if (minGeneralRid !== Infinity) await markGeneralDirty(env, minGeneralRid);
+  if (minGeneralRid !== Infinity) { await markGeneralDirty(env, minGeneralRid); }
 
   for (const name of singletonNames) {
     await env.DB.prepare('DELETE FROM domain_anchors WHERE name = ?').bind(name).run();
@@ -344,7 +345,7 @@ export async function findDuplicateClusters(
 
   if (isDefaultSummaryQuery && !opts.fresh) {
     const cached = await env.KV.get(DUP_REPORT_CACHE_KEY).catch(() => null);
-    if (cached) return cached;
+    if (cached) { return cached; }
   }
 
   const domainCounts = opts.domain
@@ -354,7 +355,7 @@ export async function findDuplicateClusters(
         .all<{ domain: string; cnt: number }>();
 
   const domains = (domainCounts.results ?? []).filter(d => d.cnt >= minClusterSize);
-  if (domains.length === 0) return opts.domain ? `No domain "${opts.domain}" with >= ${minClusterSize} memories.` : 'No domains with duplicate-eligible memory counts.';
+  if (domains.length === 0) { return opts.domain ? `No domain "${opts.domain}" with >= ${minClusterSize} memories.` : 'No domains with duplicate-eligible memory counts.'; }
 
   const summaryLines: string[] = [];
   const detailSections: string[] = [];
@@ -363,20 +364,20 @@ export async function findDuplicateClusters(
     const rows = (await env.DB.prepare(
       'SELECT id, text, project, access_count FROM memories WHERE domain = ? ORDER BY access_count DESC LIMIT ?'
     ).bind(d.domain, DUP_SCAN_DOMAIN_CAP).all<DuplicateClusterRow>()).results ?? [];
-    if (rows.length < minClusterSize) continue;
+    if (rows.length < minClusterSize) { continue; }
 
     const vectors = new Map<string, number[]>();
     for (let i = 0; i < rows.length; i += 20) { // Vectorize.getByIds caps at 20 ids/call
       const chunk = rows.slice(i, i + 20).map(r => r.id);
       const vecs = await env.VECTORIZE.getByIds(chunk);
-      for (const v of vecs ?? []) vectors.set(v.id, Array.from(v.values as number[]));
+      for (const v of vecs ?? []) { vectors.set(v.id, Array.from(v.values as number[])); }
     }
 
     const items = rows
       .filter(r => vectors.has(r.id))
       .map(r => ({ ...r, vector: vectors.get(r.id) as number[] }));
     const clusters = groupSimilarByCosine(items, threshold).filter(c => c.length >= minClusterSize);
-    if (clusters.length === 0) continue;
+    if (clusters.length === 0) { continue; }
 
     const dupRowCount = clusters.reduce((s, c) => s + c.length, 0);
     const truncNote = rows.length >= DUP_SCAN_DOMAIN_CAP ? ` (scan capped at ${DUP_SCAN_DOMAIN_CAP} rows, domain has ${d.cnt})` : '';
@@ -396,15 +397,15 @@ export async function findDuplicateClusters(
 
   if (summaryLines.length === 0) {
     const empty = `No duplicate clusters found above threshold=${threshold}.`;
-    if (isDefaultSummaryQuery) await env.KV.put(DUP_REPORT_CACHE_KEY, empty, { expirationTtl: DUP_REPORT_CACHE_TTL }).catch(() => {});
+    if (isDefaultSummaryQuery) { await env.KV.put(DUP_REPORT_CACHE_KEY, empty, { expirationTtl: DUP_REPORT_CACHE_TTL }).catch(() => {}); }
     return empty;
   }
 
   const header = `Duplicate scan (threshold=${threshold}, min cluster size=${minClusterSize}):\n\n${summaryLines.join('\n')}`;
-  if (opts.domain) return `${header}\n${detailSections.join('\n')}`;
+  if (opts.domain) { return `${header}\n${detailSections.join('\n')}`; }
 
   const result = `${header}\n\nRe-run with a specific "domain" to see full id/project/text detail for that domain's clusters. This tool is read-only — review the clusters, then use memory_delete/memory_bulk_delete to act.`;
-  if (isDefaultSummaryQuery) await env.KV.put(DUP_REPORT_CACHE_KEY, result, { expirationTtl: DUP_REPORT_CACHE_TTL }).catch(() => {});
+  if (isDefaultSummaryQuery) { await env.KV.put(DUP_REPORT_CACHE_KEY, result, { expirationTtl: DUP_REPORT_CACHE_TTL }).catch(() => {}); }
   return result;
 }
 
@@ -421,7 +422,7 @@ export async function refreshStaleDomainSummaries(env: Env): Promise<void> {
     'SELECT domain, COUNT(*) as cnt FROM memories GROUP BY domain'
   ).all<{ domain: string; cnt: number }>();
   const countMap = new Map<string, number>();
-  for (const r of counts.results ?? []) countMap.set(r.domain, r.cnt);
+  for (const r of counts.results ?? []) { countMap.set(r.domain, r.cnt); }
 
   const anchors = await env.DB.prepare(
     'SELECT name, last_summarized_count FROM domain_anchors WHERE memory_count >= 5 ORDER BY memory_count DESC LIMIT 20'
@@ -431,7 +432,7 @@ export async function refreshStaleDomainSummaries(env: Env): Promise<void> {
     const actual = countMap.get(a.name) ?? 0;
     const lastSummarized = a.last_summarized_count ?? 0;
     // Refresh if count grew >20% or was never summarized
-    if (actual === 0) continue;
+    if (actual === 0) { continue; }
     if (lastSummarized === 0 || actual > lastSummarized * 1.2) {
       await refreshDomainSummary(a.name, actual, env).catch(() => {});
     }
@@ -445,7 +446,7 @@ export async function synthesizeIdentityProfile(env: Env): Promise<void> {
   ).all<{ text: string }>();
 
   const facts = (rows.results ?? []).map(r => r.text).join('\n');
-  if (!facts) return;
+  if (!facts) { return; }
 
   const result = await callAI(env, SMALL_MODEL, {
     messages: [
@@ -469,8 +470,8 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
   // resolve to undefined instead of throwing, which would silently mark
   // rows "archived" and hard-delete them from D1/Vectorize with no backup
   // anywhere. Bail out before that can happen.
-  if (!env.R2) return { archived: 0 };
-  if (env.COLD_ARCHIVE !== 'on') return { archived: 0 };
+  if (!env.R2) { return { archived: 0 }; }
+  if (env.COLD_ARCHIVE !== 'on') { return { archived: 0 }; }
 
   const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400; // older than 30 days
   const rows = await env.DB.prepare(`
@@ -487,7 +488,7 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
   }>();
 
   const cold = (rows.results ?? []).filter(r => meanSigma(deserializeSigma(r.sigma_diagonal)) > 1.5);
-  if (!cold.length) return { archived: 0 };
+  if (!cold.length) { return { archived: 0 }; }
 
   // Process in batches of 10 to stay within AI budget per cron tick
   const BATCH = 10;
@@ -530,7 +531,7 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
     }
   }
 
-  if (!archived.length) return { archived: 0 };
+  if (!archived.length) { return { archived: 0 }; }
 
   // Delete from D1 and Vectorize in chunks
   const CHUNK = 500;
@@ -554,7 +555,8 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
 // differently-worded prompts can still reach the right memory. Nightly: drop rows whose memory is
 // gone (this table only), then expand up to `limit` memories that have none yet, 5 per model call.
 export async function syncExpansions(env: Env, limit = 100, budgetMs = 60_000): Promise<{ removed: number; added: number }> {
-  if (env.JEV_RERANK !== 'on') return { removed: 0, added: 0 }; // expansions are only searched when Jev is on
+  if (env.JEV_RERANK !== 'on') { return { removed: 0, added: 0 }; // expansions are only searched when Jev is on
+}
   const deadline = Date.now() + budgetMs; // time-boxed so it can't eat the scheduled run's 15 min
   const del = await env.DB.prepare('DELETE FROM memories_exp_fts WHERE id NOT IN (SELECT id FROM memories)').run();
   const removed = del.meta?.changes ?? 0;
@@ -579,7 +581,7 @@ export async function syncExpansions(env: Env, limit = 100, budgetMs = 60_000): 
     const stmts: D1PreparedStatement[] = [];
     batch.forEach((m, k) => {
       const e = parsed[k] ?? parsed[String(k)];
-      if (!e || !Array.isArray(e.q)) return;
+      if (!e || !Array.isArray(e.q)) { return; }
       const text = [...e.q.slice(0, 3), ...(Array.isArray(e.k) ? e.k.slice(0, 5) : [])].map(String).join(' . ');
       stmts.push(env.DB.prepare('INSERT INTO memories_exp_fts (id, text, project) VALUES (?, ?, ?)').bind(m.id, text, m.project ?? 'default'));
     });

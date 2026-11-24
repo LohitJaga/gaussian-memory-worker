@@ -56,7 +56,7 @@ describe('stripInjectedContext', () => {
     for (let i = 0; i < 160; i++) {
       turns.push(i % 2 ? `[Assistant]: Applied change ${i} to the cron decay window and reran tests ${'y'.repeat(150)}`
         : `[User]: Decided to set parameter ${i} for the retrieval pipeline because recall dropped ${'z'.repeat(150)}`);
-      if (i === 80) turns.push(INJECTED_TURN);
+      if (i === 80) { turns.push(INJECTED_TURN); }
     }
     const log = turns.join(' | ').slice(-30000);
     expect(log).not.toMatch(/^\[(User|Assistant)\]:/);
