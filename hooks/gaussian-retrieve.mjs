@@ -4,7 +4,7 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { HOME, loadEnv, readStdin, detectProject, callTool } from './gaussian-lib.mjs';
+import { HOME, loadEnv, readStdin, detectProject, callTool, buildQueries, mergeResults } from './gaussian-lib.mjs';
 
 const input = await readStdin();
 let prompt = '';
@@ -66,32 +66,10 @@ function queryMemory(query, context, top_k = 10, rerank = true) {
   return callTool(worker, token, 'memory_retrieve', args, 8000);
 }
 
-// Query routing: project-anchored in a git repo, prompt-word-based otherwise.
-const words = prompt.split(/\s+/).filter(w => w.length > 3).slice(-6);
-const promptWords = words.join(' ');
+// Query routing: Q1 is the prompt; Q2/Q3 are project-anchored ambient queries, skipped for
+// 'default' or content-free prompts (see buildQueries).
 const topic = project;
-
-let q2, q3;
-if (project === 'default') {
-  q2 = `${promptWords} recent context decisions`.trim();
-  q3 = `${promptWords} outcomes preferences`.trim();
-} else {
-  q2 = `${project} recent decisions outcomes`;
-  q3 = `${project} conventions preferences procedural how to work`;
-}
-
-// Q1: raw prompt when meaningful; short prompts anchor on their real content words
-// (plus project when available), never a synthetic query that drops the user's topic.
-let q1;
-if (prompt.length < 25) {
-  if (promptWords) {
-    q1 = project === 'default' ? promptWords : `${project} ${promptWords}`;
-  } else {
-    q1 = project === 'default' ? 'recent context decisions' : `${project} recent work decisions`;
-  }
-} else {
-  q1 = prompt;
-}
+const { q1, q2, q3 } = buildQueries(prompt, project, prevTurn);
 
 // Q2/Q3 are ambient signal (recent-decisions / conventions), not the primary match —
 // the final merge below caps at 12 results total across all 3 queries with a 0.70 score
@@ -109,29 +87,17 @@ const [r1, r2, r3] = await Promise.all([
   // Ambient queries keep the rerank stage: skipping it (rerank:false) saved a third of the Jev cost but
   // measurably hurt the injected set (real-prompt sim 2026-10-09: nDCG -0.024 strict), since their one
   // line each is then picked by score alone.
-  queryMemory(q2, '', 6),
-  queryMemory(q3, '', 6),
+  q2 ? queryMemory(q2, '', 6) : '',
+  q3 ? queryMemory(q3, '', 6) : '',
 ]);
 const latencyMs = Date.now() - start;
 
 const scoreOf = (l) => { const m = l.match(/^\[([0-9.]+)\]/); return m ? parseFloat(m[1]) : 0; };
-// A result line starts with its score and project, e.g. "[1.23] (project ...". The looser /^\[[0-9]/
-// also admitted continuation lines of multi-line memories that happen to start "[22] ...".
-// Identity-domain lines are dropped (CLAUDE.md owns identity); score gate 0.70.
-const isResult = (l) => /^\[[0-9]+\.[0-9]+\] \(/.test(l) && !/\(identity[ /]/.test(l) && scoreOf(l) >= 0.70;
-// The tool groups its output by domain; the score carries the rank, so sort by it.
-const linesOf = (r) => (r || '').split('\n').filter(isResult).sort((a, b) => scoreOf(b) - scoreOf(a));
-// Near-dup key: memory text after the confidence marker (● ◑ ○), first 80 chars.
-const textKey = (l) => { const m = l.match(/[●◑○]\s(.*)/); return m ? m[1].slice(0, 80) : l; };
-const seenText = new Set();
-const take = (l) => { const k = textKey(l); if (seenText.has(k)) return false; seenText.add(k); return true; };
 
-// The prompt's own matches first, in rank order, then one line from each ambient query (Q2 recent
-// decisions, Q3 conventions). Merging all three by score put ambient lines above the prompt's best
-// match: on 250 real prompts (2026-10-09 simulation) the first injected memory was useful 62% of the
-// time score-merged vs 70% prompt-first, with the same coverage.
-let merged = linesOf(r1).filter(take);
-for (const r of [r2, r3]) { const pick = linesOf(r).find(take); if (pick) merged.push(pick); }
+// The prompt's own matches first, in rank order, then one line from each ambient query. Merging all
+// three by score put ambient lines above the prompt's best match: on 250 real prompts (2026-10-09
+// simulation) the first injected memory was useful 62% of the time score-merged vs 70% prompt-first.
+let merged = mergeResults(r1, [r2, r3]);
 
 let sessionCount = 0;
 merged = merged.filter(l => {

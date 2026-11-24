@@ -4,7 +4,7 @@ import {
 } from './cluster';
 import {
   ANCHOR_FLOOR_SIM, DOMAIN_CAP, classifyBatchDomains, deriveAnchorName,
-  ensureDomainColumns, nameCluster,
+  ensureDomainColumns, markGeneralDirty, nameCluster,
 } from './domain';
 import { batchEmbed } from './embed';
 import type { Env } from './types';
@@ -419,10 +419,11 @@ async function commitStep(state: RebuildState, env: Env): Promise<string> {
   }
 
   const rows = await env.DB.prepare(
-    `SELECT a.memory_id as id, mc.final_idx as f FROM rebuild_assign a
+    `SELECT a.memory_id as id, mc.final_idx as f, (SELECT rowid FROM memories WHERE id = a.memory_id) as rid
+     FROM rebuild_assign a
      JOIN rebuild_micros mc ON mc.idx = a.mc
      ORDER BY a.memory_id LIMIT ? OFFSET ?`
-  ).bind(COMMIT_BATCH, state.offset).all<{ id: string; f: number | null }>();
+  ).bind(COMMIT_BATCH, state.offset).all<{ id: string; f: number | null; rid: number | null }>();
   const batch = rows.results ?? [];
 
   if (!batch.length) {
@@ -441,6 +442,9 @@ async function commitStep(state: RebuildState, env: Env): Promise<string> {
   for (let i = 0; i < d1Updates.length; i += 100) {
     await env.DB.batch(d1Updates.slice(i, i + 100));
   }
+  // Outliers land in 'general'; the nightly classifier's cursor may already be past them.
+  const generalRids = batch.filter(r => domainFor(r.f) === 'general' && r.rid != null).map(r => r.rid as number);
+  if (generalRids.length) await markGeneralDirty(env, Math.min(...generalRids));
 
   // Vectorize metadata: getByIds preserves values AND full metadata (incl.
   // project, which dedup guards rely on) — only domain changes.

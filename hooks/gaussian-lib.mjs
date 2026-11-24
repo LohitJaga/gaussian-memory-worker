@@ -68,13 +68,84 @@ export async function readStdin() {
 
 // Project = git-root basename, lowercased, spaces/underscores → hyphens. git returns
 // forward-slash paths on every platform, so posix basename is correct on Windows too.
-export function detectProject(cwd = process.cwd()) {
+// Outside git: ~/.claude/gaussian-projects.json ({"<abs path or path suffix>": "name"}, longest
+// match wins) as an explicit opt-in, else 'default'.
+const projectSlug = (name) => name.toLowerCase().replace(/[ _]/g, '-');
+export function detectProject(cwd = process.cwd(), home = HOME) {
   try {
     const root = execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-    if (root) return path.posix.basename(root).toLowerCase().replace(/[ _]/g, '-');
+    if (root) return projectSlug(path.posix.basename(root));
   } catch { /* not a git repo */ }
+  const norm = (p) => {
+    const n = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
+    return process.platform === 'win32' ? n.toLowerCase() : n;
+  };
+  const dir = norm(path.resolve(cwd));
+  try {
+    const map = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'gaussian-projects.json'), 'utf8'));
+    let best = '';
+    let bestLen = 0;
+    for (const [key, name] of Object.entries(map)) {
+      const k = norm(key);
+      if (!k || typeof name !== 'string' || !name.trim()) continue;
+      if ((dir === k || dir.endsWith(k.startsWith('/') ? k : `/${k}`)) && k.length > bestLen) { best = name.trim(); bestLen = k.length; }
+    }
+    if (best) return best;
+  } catch { /* no map file */ }
   return 'default';
+}
+
+// UserPromptSubmit query plan. Q1 is the prompt match; Q2/Q3 are ambient (project + the prompt's
+// content words, project + the previous reply's content words) and are null when the project is
+// 'default' or the prompt carries no content words. No synthetic filler words: "recent context
+// decisions" etc. matched meta memories word for word.
+const QUERY_STOPWORDS = new Set(('this that what with have from just then them they there their will would could should '
+  + 'about okay yeah sure please thanks thank like make does done also into your here more some been were when which '
+  + "these those want need lets it's that's what's don't can't doesn't didn't isn't i'm you're where while "
+  + 'again still very really much many only even well same other each over than know think good fine look give take').split(' '));
+const contentWords = (text) => String(text || '').toLowerCase().split(/\s+/)
+  .map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+  .filter(w => w.length > 3 && /\p{L}/u.test(w) && !QUERY_STOPWORDS.has(w));
+export function buildQueries(prompt, project, prevTurn = '') {
+  const words = prompt.split(/\s+/).filter(w => w.length > 3).slice(-6);
+  const promptWords = words.join(' ');
+  let q1;
+  if (prompt.length < 25) {
+    const short = promptWords || prompt.trim();
+    q1 = project === 'default' ? short : `${project} ${short}`;
+  } else {
+    q1 = prompt;
+  }
+  const content = contentWords(prompt).slice(-6);
+  if (project === 'default' || !content.length) return { q1, q2: null, q3: null };
+  const prev = contentWords(prevTurn).slice(-6);
+  return {
+    q1,
+    q2: `${project} ${content.join(' ')}`,
+    q3: prev.length ? `${project} ${prev.join(' ')}` : null,
+  };
+}
+
+// Merge retrieve results: the prompt's own matches first, in rank order, then at most one line from
+// each ambient result, only when it scores >= 0.9x the best Q1 line (none when Q1 found nothing).
+const scoreOf = (l) => { const m = l.match(/^\[([0-9.]+)\]/); return m ? parseFloat(m[1]) : 0; };
+export function mergeResults(r1, ambient = []) {
+  // A result line starts with its score and project, e.g. "[1.23] (project ...". Identity-domain
+  // lines are dropped (CLAUDE.md owns identity); score gate 0.70.
+  const isResult = (l) => /^\[[0-9]+\.[0-9]+\] \(/.test(l) && !/\(identity[ /]/.test(l) && scoreOf(l) >= 0.70;
+  const linesOf = (r) => (r || '').split('\n').filter(isResult).sort((a, b) => scoreOf(b) - scoreOf(a));
+  // Near-dup key: memory text after the confidence marker (● ◑ ○), first 80 chars.
+  const textKey = (l) => { const m = l.match(/[●◑○]\s(.*)/); return m ? m[1].slice(0, 80) : l; };
+  const seen = new Set();
+  const take = (l) => { const k = textKey(l); if (seen.has(k)) return false; seen.add(k); return true; };
+  const merged = linesOf(r1).filter(take);
+  const floor = merged.length ? 0.9 * scoreOf(merged[0]) : Infinity;
+  for (const r of ambient) {
+    const pick = linesOf(r).find(l => scoreOf(l) >= floor && !seen.has(textKey(l)));
+    if (pick) { take(pick); merged.push(pick); }
+  }
+  return merged;
 }
 
 // One MCP tools/call over HTTP. Returns { ok, text }: ok is false on any error
@@ -107,6 +178,8 @@ export async function callToolStatus(worker, token, name, args, timeoutMs = 5000
 export async function callTool(worker, token, name, args, timeoutMs = 5000, id = 1) {
   return (await callToolStatus(worker, token, name, args, timeoutMs, id)).text;
 }
+
+export const MIN_NEW_CHARS = 4000;
 
 // Session-end extraction shared by the Claude Code Stop hook and the Cursor sessionEnd
 // hook. Per-session atomic mkdir lock (with 2-min stale recovery), byte-offset delta so
@@ -146,11 +219,14 @@ export async function sessionStore({ input, stateDir, worker, token, sessionKeys
     let lastOffset = 0;
     try { const v = parseInt(String(fs.readFileSync(offsetFile, 'utf8')).trim(), 10); if (Number.isFinite(v)) lastOffset = v; } catch { /* no offset yet */ }
     if (lastOffset > fileSize) lastOffset = 0; // transcript rotated/shrank
-    if (fileSize < lastOffset + 8000) return;  // not enough new content
+    // Gate on parsed user/assistant text, not raw bytes: tool output grows the transcript by
+    // kilobytes per turn and used to trigger an extraction (and session summary) every Stop.
+    // Raw bytes always exceed parsed chars, so the byte check is only a cheap pre-filter.
+    if (fileSize < lastOffset + MIN_NEW_CHARS) return;
 
     const fullLog = parseTranscript(transcriptPath, lastOffset);
-    if (!fullLog || fullLog.length < 2000) return;
-    const log = fullLog.slice(-30000);
+    if (!fullLog || fullLog.length < MIN_NEW_CHARS) return;
+    const log = tailTurns(fullLog, 30000);
 
     // Extraction is an LLM pass over up to 30k chars and routinely takes ~20s; a shorter
     // timeout aborts the request, so the offset is never committed and nothing is stored.
@@ -171,6 +247,15 @@ export async function sessionStore({ input, stateDir, worker, token, sessionKeys
   }
 }
 
+// Last `max` chars of a ' | '-joined log, starting at a turn label so the server never sees a
+// half turn (a leading fragment can't be matched against its label).
+export function tailTurns(log, max) {
+  if (log.length <= max) return log;
+  const tail = log.slice(-max);
+  const i = tail.search(/\[(User|Assistant)\]:/);
+  return i > 0 ? tail.slice(i) : tail;
+}
+
 // Byte-offset delta parse of a JSONL transcript. Returns ' | '-joined turns of
 // meaningful text, filtering agent bookkeeping, long code blocks, and bare paths.
 // Handles Claude Code (role under .message), Cursor (role at top level), and Codex
@@ -188,6 +273,14 @@ export function parseTranscript(transcriptPath, offset) {
   const barePath = /^\/(?:Users|home)\/\S*$/;
   const bareFile = /^\S+\.(csv|jsonl|pdf|png|ts|py|sh|json)$/;
   const codexInjected = /^(<(environment_context|user_instructions|user_shell_command|turn_aborted)>|# AGENTS\.md instructions)/;
+  // Hook-injected memory blocks and harness reminders: re-extracting them stored copies of
+  // already-stored memories (with drifting relative ages) as new facts. Only the injected span is
+  // removed (reminder blocks, header lines, memory lines); the rest of the message is kept.
+  const reminder = /<system-reminder>[\s\S]*?(<\/system-reminder>|$)/g;
+  const headerLine = /^(UserPromptSubmit hook additional context\b|Current time:|Relevant session context(\s*\([^)]*\))?\s*:?\s*$)/;
+  const memoryLine = /^\[\d+\.\d+\] \(/;
+  const clean = (text) => text.replace(reminder, '').split('\n')
+    .filter(l => !memoryLine.test(l.trim()) && !headerLine.test(l.trim())).join('\n').trim();
   for (const line of slice.split('\n')) {
     if (out.length >= 300) break;
     if (!line.trim()) continue;
@@ -204,16 +297,20 @@ export function parseTranscript(transcriptPath, offset) {
       codex = true;
     } else if (e.type && e.payload) {
       continue; // other Codex rollout records (session_meta, event_msg, turn_context, ...)
+    } else if (e.type !== undefined && ((e.type !== 'user' && e.type !== 'assistant') || e.isMeta)) {
+      continue; // Claude Code bookkeeping: api-request-blob, attachment, system, meta user turns
     }
     const role = e.role || (e.message && e.message.role) || '';
+    if (role !== 'user' && role !== 'assistant') continue;
     const label = role === 'user' ? 'User' : 'Assistant';
-    const content = (e.message && e.message.content) ?? '';
+    const raw = e.message?.content ?? '';
+    const content = typeof raw === 'string' ? clean(raw) : raw;
     if (typeof content === 'string') {
       if (content.length > 25 && content !== '[REDACTED]') out.push(`[${label}]: ${redact(content).slice(0, 300)}`);
     } else if (Array.isArray(content)) {
       for (const c of content) {
         if (!c || typeof c !== 'object' || !['text', 'input_text', 'output_text'].includes(c.type)) continue;
-        const text = (c.text || '').trim();
+        const text = clean((c.text || '').trim());
         if (text.length < 25 || text === '[REDACTED]') continue;
         if (codex && role === 'user' && codexInjected.test(text)) continue;
         if (skipHead.test(text)) continue;

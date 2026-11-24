@@ -48,6 +48,10 @@ export function shouldMerge(
   return bhattacharyyaDistance(muA, sigmaA, muB, sigmaB) < threshold;
 }
 
+// Upper bound for any sigma component. cron's decay cap (SIGMA_CAP) is this same value, so a
+// contradiction widen can never pull an already-decayed sigma back down.
+export const SIGMA_MAX = 2.0;
+
 // contradicted=true: memory conflicts with others — increase uncertainty instead of sharpen
 // domainSize: sparse domains (low count) get a higher floor, keeping memories fuzzier longer
 export function sharpenSigma(
@@ -58,12 +62,13 @@ export function sharpenSigma(
   domainSize = 10
 ): Float32Array {
   if (contradicted) {
-    // Widen sigma on contradiction — opposite of sharpening
-    return sigma.map(s => Math.min(s * 1.2, 1.5)) as Float32Array;
+    // Widen sigma on contradiction — opposite of sharpening; never lowers a component
+    return sigma.map(s => Math.max(s, Math.min(s * 1.2, SIGMA_MAX))) as Float32Array;
   }
   // Sparse domains keep a higher floor so memories don't collapse prematurely
   const adaptiveFloor = domainSize < 5 ? 0.35 : domainSize < 15 ? 0.25 : floor;
-  return sigma.map(s => Math.max(s * factor, adaptiveFloor)) as Float32Array;
+  // The floor only stops sharpening; it never raises an already-sharper sigma
+  return sigma.map(s => Math.min(s, Math.max(s * factor, adaptiveFloor))) as Float32Array;
 }
 
 export function decaySigma(sigma: Float32Array, delta = 0.02): Float32Array {

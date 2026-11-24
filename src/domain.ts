@@ -8,6 +8,9 @@ export const ANCHOR_ACCEPT_SIM = 0.82;
 // Below this, content is genuinely unrelated to every anchor — the committed
 // remap floor that fixed "unrelated content glued into wrong domains".
 export const ANCHOR_FLOOR_SIM = 0.3;
+// A direct anchor match also needs this lead over the runner-up anchor; anchors that sit
+// 0.9+ apart from each other otherwise turn the nearest-anchor pick into a coin flip.
+export const ANCHOR_MARGIN = 0.03;
 
 const ANCHOR_STOP = new Set([
   // articles / conjunctions / prepositions
@@ -62,6 +65,14 @@ export function deriveAnchorName(text: string): string {
 
 export interface Anchor { name: string; emb: number[] }
 
+// Lowest rowid set to 'general' outside the nightly batch (singleton cleanup, full rebuild). Such a
+// row can sit behind the rebuild cursor (cron.ts), so cronRebuildBatch rewinds to it once.
+export const REBUILD_DIRTY_KEY = 'cron_rebuild_general_dirty';
+export async function markGeneralDirty(env: Env, rowid: number): Promise<void> {
+  const cur = Number(await env.KV.get(REBUILD_DIRTY_KEY)) || 0;
+  if (!cur || rowid < cur) await env.KV.put(REBUILD_DIRTY_KEY, String(rowid));
+}
+
 export async function loadAnchors(env: Env): Promise<Anchor[]> {
   const rows = await env.DB.prepare('SELECT name, embedding FROM domain_anchors ORDER BY rowid')
     .all<{ name: string; embedding: string }>();
@@ -88,6 +99,24 @@ export function bestAnchor(mu: number[], anchors: Anchor[]): { name: string; sim
 // LLM — NOT back to its singleton name, whose anchor cleanupSingletons deletes
 // unconditionally (keeping the name would re-flag the same rows as singletons every
 // night, re-embedding them forever without progress).
+// A direct match is confident only when it clears the accept threshold AND leads the
+// runner-up anchor by ANCHOR_MARGIN; otherwise the LLM decides.
+export function confidentAnchorMatch(mu: number[], anchors: Anchor[]): string | null {
+  let best = -Infinity, second = -Infinity, name = '';
+  for (const a of anchors) {
+    const sim = dotProduct(mu, a.emb);
+    if (sim > best) { second = best; best = sim; name = a.name; }
+    else if (sim > second) second = sim;
+  }
+  return name && best >= ANCHOR_ACCEPT_SIM && best - second >= ANCHOR_MARGIN ? name : null;
+}
+
+// Only confident assignments move an anchor's centroid, and session summaries never do:
+// they mix several topics and pulled every centroid toward the global mean.
+export function shouldUpdateCentroid(confident: boolean, memoryType: string): boolean {
+  return confident && memoryType !== 'session';
+}
+
 export function singletonRemapTarget(mu: number[], anchored: Anchor[]): string {
   const best = bestAnchor(mu, anchored);
   return best && best.sim >= ANCHOR_FLOOR_SIM ? best.name : 'general';
@@ -138,31 +167,35 @@ export async function ensureDomainColumns(env: Env): Promise<void> {
 // into an unrelated library-specific project, a news fact filed into a scheduling domain).
 export function resolveLlmDomainChoice(
   choice: string | null, anchors: Anchor[], muArr: number[], atCap: boolean, fallback: string
-): { domain: string; mintNew: boolean } {
-  if (!choice) return { domain: fallback, mintNew: false };
-  if (choice === 'general') return { domain: 'general', mintNew: false };
+): { domain: string; mintNew: boolean; confident: boolean } {
+  if (!choice) return { domain: fallback, mintNew: false, confident: false };
+  if (choice === 'general') return { domain: 'general', mintNew: false, confident: false };
   const chosen = anchors.find(a => a.name === choice);
   if (chosen) {
     // In-candidate-list picks always clear this (the candidate list is floor-filtered);
     // this catches off-list picks of some other existing anchor the LLM free-associated.
     return dotProduct(muArr, chosen.emb) >= ANCHOR_FLOOR_SIM
-      ? { domain: choice, mintNew: false }
-      : { domain: fallback, mintNew: false };
+      ? { domain: choice, mintNew: false, confident: true }
+      : { domain: fallback, mintNew: false, confident: false };
   }
-  if (atCap) return { domain: fallback, mintNew: false };
-  return { domain: choice, mintNew: true };
+  if (atCap) return { domain: fallback, mintNew: false, confident: false };
+  return { domain: choice, mintNew: true, confident: true };
 }
 
 // Primary real-time classifier. Deterministic nearest-anchor assignment first
 // (BIRCH-style one-pass), LLM only for the ambiguous band below the accept
 // threshold — so the common case has zero sampling variance and zero LLM cost.
-export async function classifyDomainForStore(text: string, env: Env, precomputedMu?: Float32Array): Promise<string> {
+export async function classifyDomainForStore(
+  text: string, env: Env, precomputedMu?: Float32Array,
+): Promise<{ domain: string; confident: boolean }> {
   const mu = precomputedMu ?? await embed(text, env);
   const muArr = Array.from(mu);
   const anchors = await loadAnchors(env);
 
+  const direct = confidentAnchorMatch(muArr, anchors);
+  if (direct) return { domain: direct, confident: true };
+
   const best = bestAnchor(muArr, anchors);
-  if (best && best.sim >= ANCHOR_ACCEPT_SIM) return best.name;
 
   const atCap = anchors.length >= DOMAIN_CAP;
   const fallback = best && best.sim >= ANCHOR_FLOOR_SIM ? best.name : 'general';
@@ -184,7 +217,7 @@ export async function classifyDomainForStore(text: string, env: Env, precomputed
             role: 'system',
             content: `You classify one memory into a semantic domain.
 ${candidates.length
-  ? `Nearest existing domains: ${candidates.map(c => c.name).join(', ')}\nALWAYS pick one of these if it reasonably fits — even loosely.`
+  ? `Nearest existing domains: ${candidates.map(c => c.name).join(', ')}\nPick one of these only if the memory is clearly about that domain; otherwise answer "general".`
   : 'No existing domain is close to this memory.'}
 ${atCap
   ? 'Do NOT invent a new domain (cap reached) — pick from the list above, or "general" if nothing fits.'
@@ -201,16 +234,17 @@ Return ONLY valid JSON with no explanation: {"domain":"domain-name-here"}`,
 
     const choice = parseJsonName(result, 'domain');
     const resolved = resolveLlmDomainChoice(choice, anchors, muArr, atCap, fallback);
-    if (!resolved.mintNew) return resolved.domain;
+    if (!resolved.mintNew) return { domain: resolved.domain, confident: resolved.confident };
     // Genuinely novel content: seed a new anchor at this memory's embedding.
     // OR IGNORE, not OR REPLACE: on a name collision with an existing anchor,
     // REPLACE wiped its centroid embedding, memory_count, and last_summarized_count.
     await env.DB.prepare(
       'INSERT OR IGNORE INTO domain_anchors (name, embedding) VALUES (?, ?)'
     ).bind(resolved.domain, JSON.stringify(muArr)).run();
-    return resolved.domain;
+    return { domain: resolved.domain, confident: true };
   } catch {
-    return fallback;
+    // Timeout or AI failure: 'general' (retried by the nightly cron), not the nearest anchor.
+    return { domain: 'general', confident: false };
   }
 }
 
@@ -255,7 +289,7 @@ export async function classifyBatchDomains(
         messages: [
           {
             role: 'system',
-            content: `Classify each memory into one of the existing domains. ALWAYS pick an existing domain if any fits — even loosely. Answer "general" only if a memory fits nothing at all. Do not invent new domain names.\nExisting domains: ${nameList}\nReturn ONLY a JSON array of exactly ${group.length} domain name strings: ["domain-1", ...]`,
+            content: `Classify each memory into one of the existing domains. Pick an existing domain only if the memory is clearly about it; otherwise answer "general". Do not invent new domain names.\nExisting domains: ${nameList}\nReturn ONLY a JSON array of exactly ${group.length} domain name strings: ["domain-1", ...]`,
           },
           { role: 'user', content: numbered },
         ],

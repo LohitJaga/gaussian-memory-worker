@@ -176,6 +176,67 @@ describe('memory_judge supersede safety', () => {
   });
 });
 
+describe('memory_judge scope (2026-11-24)', () => {
+  const setType = (id: string, domain: string, type = 'episodic') =>
+    db.exec(`UPDATE memories SET domain = '${domain}', memory_type = '${type}' WHERE id = '${id}'`);
+
+  it('does not expire a default-project memory from another domain that is not close', async () => {
+    mem('old', 'golf lesson on tuesday', 100, 'default');
+    mem('new', 'job interview on tuesday', 200, 'default');
+    setType('old', 'golf-coach');
+    setType('new', 'job-search');
+    angles = { 'golf lesson on tuesday': 0, 'job interview on tuesday': 1.2 };
+    rel('new', 'old', 'pending_judge');
+    jev = () => ({ choice: 'supersedes', confidence: 0.97 });
+
+    await handleToolCall('memory_judge', {}, env());
+
+    expect(rels('possible_supersede')).toHaveLength(1);
+    expect(rels('supersedes')).toHaveLength(0);
+    expect(row('old').valid_to).toBeNull();
+  });
+
+  it('still expires a default-project memory in the same domain', async () => {
+    mem('old', 'weights are 0.50', 100, 'default');
+    mem('new', 'weights are 0.70', 200, 'default');
+    setType('old', 'retrieval');
+    setType('new', 'retrieval');
+    angles = { 'weights are 0.50': 0, 'weights are 0.70': 1.2 };
+    rel('new', 'old', 'pending_judge');
+    jev = () => ({ choice: 'supersedes', confidence: 0.97 });
+
+    await handleToolCall('memory_judge', {}, env());
+
+    expect(rels('supersedes')).toHaveLength(1);
+    expect(row('old').valid_to).not.toBeNull();
+  });
+
+  it('a session summary cannot supersede a fact', async () => {
+    mem('fact', 'auth uses jwt', 100);
+    mem('sess', 'Session 2026-11-20: auth uses sessions and other work', 200);
+    setType('sess', 'general', 'session');
+    rel('sess', 'fact', 'pending_judge');
+    jev = () => ({ choice: 'supersedes', confidence: 0.99 });
+
+    await handleToolCall('memory_judge', {}, env());
+
+    expect(rels('possible_supersede')).toHaveLength(1);
+    expect(row('fact').valid_to).toBeNull();
+  });
+
+  it('scopes the vector neighbour search to the target project', async () => {
+    mem('flagged', 'a', 100, 'p1', 'NULL, 1');
+    const filters: unknown[] = [];
+    const e = env();
+    const query = e.VECTORIZE.query;
+    e.VECTORIZE.query = async (v: number[], opts: any) => { filters.push(opts?.filter); return query(v); };
+
+    await handleToolCall('memory_judge', {}, e);
+
+    expect(filters[0]).toEqual({ project: 'p1' });
+  });
+});
+
 describe('memory_judge flags', () => {
   it('clears the flag on a flagged memory judged compatible', async () => {
     mem('flagged', 'a', 100, 'p1', 'NULL, 1');
@@ -286,6 +347,21 @@ describe('memory_judge stale copies', () => {
 
     expect(row('copyA').valid_to).toBeNull();
     expect(row('copyB').valid_to).toBeNull();
+  });
+
+  it('does not let a session summary retire a copy that is a non-session fact', async () => {
+    mem('old', 'threshold 0.3 to 0.6', 100, 'p1', '150, 1');
+    mem('copy', 'switched threshold 0.3 to 0.6', 110);
+    mem('new', 'reverted threshold to 0.3', 200);
+    db.exec(`UPDATE memories SET memory_type = 'session' WHERE id = 'new'; UPDATE memories SET memory_type = 'semantic' WHERE id = 'copy'`);
+    rel('new', 'old', 'supersedes');
+    angles = { 'threshold 0.3 to 0.6': 0, 'switched threshold 0.3 to 0.6': 0.01, 'reverted threshold to 0.3': 0.5 };
+    neighbours = ['copy'];
+    jev = () => ({ choice: 'supersedes', confidence: 0.95 });
+
+    await handleToolCall('memory_judge', { backfill_copies: true, budget_ms: 5000 }, env());
+
+    expect(row('copy').valid_to).toBeNull();
   });
 
   it('does not seed the backfill from low-confidence or cross-project supersedes', async () => {

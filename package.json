@@ -7,7 +7,7 @@
     "gaussian-memory": "./bin/gaussian-memory.js"
   },
   "scripts": {
-    "test": "vitest run src/gaussian.test.ts src/cluster.test.ts src/microcluster.test.ts src/domain.test.ts src/retrieval.test.ts src/storage.test.ts src/ai.test.ts src/judge.test.ts hooks/redact.test.ts",
+    "test": "vitest run src/gaussian.test.ts src/props.test.ts src/cluster.test.ts src/microcluster.test.ts src/domain.test.ts src/retrieval.test.ts src/storage.test.ts src/ai.test.ts src/judge.test.ts src/extract.test.ts src/cron.test.ts src/index.test.ts hooks/redact.test.ts hooks/gaussian-lib.test.ts",
     "test:e2e": "vitest run src/e2e.test.ts",
     "lint": "biome check src/",
     "typecheck": "tsc --noEmit"
@@ -25,6 +25,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.4.16",
     "@cloudflare/workers-types": "^4.20260414.1",
+    "fast-check": "^4.11.0",
     "typescript": "^6.0.2",
     "vitest": "^4.1.7"
   }

@@ -1,6 +1,7 @@
 import type { Env } from './types';
 import { embed, batchEmbed, dotProduct } from './embed';
 import { aiText, callAI, SMALL_MODEL } from './ai';
+import { isJunkFact } from './junk';
 import { hotTierGet, hotTierAddMany, buildKeywordQuery, QUERY_STOPWORDS } from './storage';
 import {
   deserializeSigma, serializeSigma, meanSigma, sharpenSigma, distributionalScore,
@@ -330,20 +331,67 @@ export const DEFAULT_VARIANT: Required<RetrievalVariant> = {
   rawCos: false, prf: 0, hyde: false, rerank: 0, lanes: 0, priorScale: false, jev: 80, jevCut: 0, wide: true, jevMeta: true, expFts: true, ctxFts: true, jevAvg: true, jevFast: 1, expCap: 0, jev2: false,
 };
 
+// Sharpen σ + bump access_count/last_accessed + hot tier for memories the caller actually used.
+// Batched: one D1 batch + one KV read-modify-write. Session summaries are skipped: reinforcing
+// them let per-turn summaries outrank the facts they summarize.
+export async function reinforceAccessed(
+  mems: { id: string; type: string; domain: string; sigma: Float32Array; contradiction: boolean }[],
+  env: Env, domainSizeMap: Map<string, number>
+): Promise<void> {
+  const targets = mems.filter(m => m.type !== 'session');
+  if (!targets.length) return;
+  const now = Math.floor(Date.now() / 1000);
+  const writeStmts: D1PreparedStatement[] = [];
+  for (const mem of targets) {
+    const domSize = domainSizeMap.get(mem.domain) ?? 10;
+    const newSigma = sharpenSigma(mem.sigma, 0.85, 0.15, mem.contradiction, domSize);
+    writeStmts.push(env.DB.prepare(
+      'UPDATE memories SET last_accessed = ?, access_count = access_count + 1, sigma_diagonal = ? WHERE id = ?'
+    ).bind(now, serializeSigma(newSigma), mem.id));
+    // Record sigma history if it moved by more than 0.05 — avoids spammy writes on tiny changes
+    const oldMean = meanSigma(mem.sigma);
+    const newMean = meanSigma(newSigma);
+    if (Math.abs(newMean - oldMean) >= 0.05) {
+      writeStmts.push(env.DB.prepare(
+        'INSERT INTO memory_sigma_history (id, memory_id, sigma, event_type, recorded_at) VALUES (?, ?, ?, ?, ?)'
+      ).bind(crypto.randomUUID(), mem.id, newMean, 'sharpen', now));
+    }
+  }
+  await env.DB.batch(writeStmts).catch(() => {});
+  await hotTierAddMany(targets.map(m => m.id), env); // hot tier = recently used, not recently stored
+}
+
+// Low-information penalty: text made mostly of meta words ("Established context for recent work
+// and decisions") matches the hook's ambient queries word for word but carries no fact. Penalized when it
+// opens with a meta starter (junk.ts) or is mostly the narrow meta set below; common words such as
+// 'used', 'session', 'date' and 'work' are left out so real facts that use them aren't demoted.
+const META_TOKENS = new Set(['context', 'decisions', 'established', 'recent']);
+const LOW_INFO_STOPWORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'onto', 'are', 'was', 'were', 'has', 'have', 'its', 'our', 'a', 'an', 'of', 'to', 'in', 'on', 'at', 'by', 'or', 'is', 'be', 'as']);
+export const LOW_INFO_META_SHARE = 0.6;
+export const LOW_INFO_FACTOR = 0.3;
+export function lowInfoPenalty(text: string): number {
+  const toks = text.toLowerCase().match(/[a-z0-9]+(?:-[a-z0-9]+)*/g) ?? [];
+  // Numbers, dates and 'ago' carry no fact on their own, so they don't dilute the meta share.
+  const content = toks.filter(t => !LOW_INFO_STOPWORDS.has(t) && t !== 'ago' && !/^\d+(-\d+)*$/.test(t));
+  if (isJunkFact(text)) return LOW_INFO_FACTOR;
+  if (!content.length) return 1;
+  const meta = content.filter(t => META_TOKENS.has(t)).length;
+  return meta / content.length > LOW_INFO_META_SHARE ? LOW_INFO_FACTOR : 1;
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
-  // frozen: read-only trial — skips the sigma-sharpen / access_count / hot-tier write-backs
-  // at the end of the pipeline. Live agent calls keep the default (false): reinforcement on
-  // access is the product behavior. The bench endpoint sets true so repeated benchmark runs
-  // are clean trials instead of training the ranker toward whatever the benchmark touched
-  // (confirmed contamination, BENCHMARKING.md 2026-07-08 audit finding #5).
+  // reinforce: opt-in sigma-sharpen / access_count / hot-tier write-back for the returned
+  // memories. Off by default: showing a memory is not using it, and reinforcing everything the
+  // hook injected (3 calls per prompt) pinned junk at the sigma floor (2026-11-24 audit, R2).
+  // Session-type memories are never reinforced. frozen (bench trials) overrides reinforce.
   // opts.trace: bench-only pipeline introspection — pass an empty object and retrieve()
   // fills it with per-stage candidate id lists so a "why didn't memory X surface" question
   // is answerable from data instead of deduction. No effect on scoring.
   // opts.variant: bench-only switches for A/B-testing scoring changes against the live store
   // in one deploy. Defaults are production behavior; agent calls never set it.
-  opts: { frozen?: boolean; trace?: Record<string, unknown>; variant?: RetrievalVariant; context?: string } = {}
+  opts: { frozen?: boolean; reinforce?: boolean; trace?: Record<string, unknown>; variant?: RetrievalVariant; context?: string } = {}
 ): Promise<{ id: string; score: number; text: string; domain: string; type: string; activated?: boolean; sigma?: number }[]> {
   // Empty/whitespace query: embedding it is meaningless and may throw — return no results.
   if (!query?.trim()) return [];
@@ -829,7 +877,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     const sessionLengthPenalty = row.memory_type === 'session' && row.text.length > 500
       ? Math.min(0.15, 0.04 * Math.log2(row.text.length / 500))
       : 0;
-    const primaryScore = baseScore * (1 - sessionLengthPenalty) * (v.noBhatt || noSig ? 1 : Math.min(v.bhatt[3], Math.max(v.bhatt[2], bhattMultiplier)));
+    const primaryScore = baseScore * lowInfoPenalty(row.text) * (1 - sessionLengthPenalty) * (v.noBhatt || noSig ? 1 : Math.min(v.bhatt[3], Math.max(v.bhatt[2], bhattMultiplier)));
     if (opts.trace || v.lanes > 0) featRows.push({
       id: row.id.slice(0, 8), cos: normCosine[i], rc: rawCandidates[i].syntheticCos === null ? rawCandidates[i].cosineSim : -1,
       bm25: normBm25[i], rec: normRecency[i], acc: normAccess[i],
@@ -1184,7 +1232,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // count-based position is not evidence of correctness. Reuses the guarantee-slot
   // exemption mechanism instead of inventing a new one. Threshold 0.35 = sharpenSigma's
   // own worst-case floor (sparse domains, domainSize<5, bottom out at 0.35 — see
-  // gaussian.ts:65).
+  // sharpenSigma in gaussian.ts).
   //
   // Why bounded: the original unbounded form exempted EVERY candidate at or below the
   // ceiling — and because retrieve() itself sharpens sigma on each access (see the
@@ -1243,31 +1291,8 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     opts.trace.afterDiversityCap = postDiversity.map(c => c.id.slice(0, 8));
   }
 
-  // Sharpen accessed memories + record history if σ changed meaningfully.
-  // Batched: previously one UPDATE (+ optional INSERT) + one KV read-modify-write
-  // per memory — N+1 D1 round-trips and racy KV writes on every retrieve.
-  // Skipped entirely under opts.frozen (benchmark trials must not mutate the store).
-  if (!opts.frozen) {
-    const now = Math.floor(Date.now() / 1000);
-    const writeStmts: D1PreparedStatement[] = [];
-    for (const mem of postDiversity) {
-      const domSize = domainSizeMap.get(mem.domain) ?? 10;
-      const newSigma = sharpenSigma(mem.sigma, 0.85, 0.15, mem.contradiction, domSize);
-      writeStmts.push(env.DB.prepare(
-        'UPDATE memories SET last_accessed = ?, access_count = access_count + 1, sigma_diagonal = ? WHERE id = ?'
-      ).bind(now, serializeSigma(newSigma), mem.id));
-      // Record sigma history if it moved by more than 0.05 — avoids spammy writes on tiny changes
-      const oldMean = meanSigma(mem.sigma);
-      const newMean = meanSigma(newSigma);
-      if (Math.abs(newMean - oldMean) >= 0.05) {
-        writeStmts.push(env.DB.prepare(
-          'INSERT INTO memory_sigma_history (id, memory_id, sigma, event_type, recorded_at) VALUES (?, ?, ?, ?, ?)'
-        ).bind(crypto.randomUUID(), mem.id, newMean, 'sharpen', now));
-      }
-    }
-    if (writeStmts.length) await env.DB.batch(writeStmts).catch(() => {});
-    await hotTierAddMany(postDiversity.map(m => m.id), env); // hot tier = recently accessed, not recently stored
-  }
+  // Sharpen accessed memories, only when the caller asked to reinforce (see opts.reinforce).
+  if (opts.reinforce === true && !opts.frozen) await reinforceAccessed(postDiversity, env, domainSizeMap);
 
   // Check memory_relations: mark superseded memories so caller knows they've been replaced
   const topIds = postDiversity.map(m => m.id);

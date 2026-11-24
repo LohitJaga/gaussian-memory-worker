@@ -127,7 +127,7 @@ export default {
     // survivors — BENCHMARKING.md 2026-07-08 audit finding #2). The agent-facing
     // tools/call text format is deliberately untouched. frozen defaults to TRUE here:
     // benchmark trials must not sharpen sigma / bump access_count (audit finding #5);
-    // pass frozen:false explicitly to opt back into live-mutating behavior.
+    // frozen:false reinforces the returned rows, as live retrieval did before reinforce became opt-in.
     if (url.pathname === '/bench/retrieve') {
       const q = body ?? {};
       if (typeof q.query !== 'string' || !q.query.trim()) {
@@ -139,7 +139,7 @@ export default {
         const trace = q.trace === true ? {} as Record<string, unknown> : undefined;
         const rows = q.baseline === true
           ? await baselineRetrieve(q.query, topK, env, q.project ?? 'default', q.strict_project === true)
-          : await retrieve(q.query, q.domain ?? null, topK, env, q.project ?? 'default', q.strict_project === true, { frozen, trace, variant: q.variant && typeof q.variant === 'object' ? q.variant : undefined, context: typeof q.context === 'string' ? q.context : undefined });
+          : await retrieve(q.query, q.domain ?? null, topK, env, q.project ?? 'default', q.strict_project === true, { frozen, reinforce: !frozen, trace, variant: q.variant && typeof q.variant === 'object' ? q.variant : undefined, context: typeof q.context === 'string' ? q.context : undefined });
         return new Response(JSON.stringify({
           mode: q.baseline === true ? 'baseline' : 'gaussian',
           frozen: q.baseline === true ? true : frozen, // baseline path never mutates regardless
@@ -313,7 +313,7 @@ export default {
     };
     await run('pruneJunk', () => pruneJunkMemories(env));
     await run('consolidateCold', () => consolidateColdMemories(env));
-    await run('updateDecay', () => updateDecay(env));
+    if (env.NIGHTLY_DECAY === 'on') await run('updateDecay', () => updateDecay(env));
     await run('dedupeRecent', () => deduplicateRecentMemories(env));
     await run('dedupeCold', () => deduplicateColdMemories(env));
     await run('cleanupSingletons', () => cleanupSingletons(env, 3));

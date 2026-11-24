@@ -4,6 +4,7 @@ import {
   kalmanMerge,
   shouldMerge,
   sharpenSigma,
+  SIGMA_MAX,
   decaySigma,
   initialSigma,
   cosine,
@@ -162,10 +163,17 @@ describe('sharpenSigma', () => {
     expect(widened[0]).toBeCloseTo(0.3 * 1.2, 4); // 0.36
   });
 
-  it('contradiction widen caps at exactly 1.5', () => {
-    const sigma = new Float32Array([1.4]); // 1.4 * 1.2 = 1.68 > 1.5
+  it('contradiction widen caps at SIGMA_MAX (= cron SIGMA_CAP)', () => {
+    const sigma = new Float32Array([1.9]); // 1.9 * 1.2 = 2.28 > 2.0
     const widened = sharpenSigma(sigma, 0.85, 0.15, true);
-    expect(widened[0]).toBeCloseTo(1.5, 3);
+    expect(widened[0]).toBeCloseTo(SIGMA_MAX, 3);
+  });
+
+  it('contradiction widen never shrinks a decayed sigma above the old 1.5 clamp', () => {
+    const widened = sharpenSigma(new Float32Array([1.5000001, 1.8, 2.0]), 0.85, 0.15, true);
+    expect(widened[0]).toBeGreaterThan(1.5);
+    expect(widened[1]).toBeCloseTo(2.0, 5);
+    expect(widened[2]).toBeCloseTo(2.0, 5);
   });
 
   it('sparse domain (< 5): applies factor correctly above floor', () => {
@@ -175,9 +183,17 @@ describe('sharpenSigma', () => {
   });
 
   it('sparse domain (< 5): clamps to 0.35 floor', () => {
-    const sigma = new Float32Array([0.1]); // below 0.35 floor
+    const sigma = new Float32Array([0.4]); // 0.4 * 0.85 = 0.34 < 0.35 floor
     const result = sharpenSigma(sigma, 0.85, 0.15, false, 3);
-    expect(result[0]).toBeGreaterThanOrEqual(0.349); // Float32 precision
+    expect(result[0]).toBeCloseTo(0.35, 5);
+  });
+
+  it('adaptive floor never raises an already-sharp sigma on access', () => {
+    const sigma = new Float32Array([0.05, 0.25, 0.3]);
+    const sparse = sharpenSigma(sigma, 0.85, 0.15, false, 3); // floor 0.35
+    expect(Array.from(sparse)).toEqual(Array.from(sigma));
+    const medium = sharpenSigma(new Float32Array([0.25]), 0.85, 0.15, false, 10); // floor 0.25
+    expect(medium[0]).toBeCloseTo(0.25, 5);
   });
 
   it('medium domain (5-14): applies factor correctly above 0.25 floor', () => {

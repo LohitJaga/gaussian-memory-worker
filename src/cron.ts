@@ -2,48 +2,50 @@ import type { Env } from './types';
 import { batchEmbed } from './embed';
 import {
   ensureDomainColumns, classifyBatchDomains, refreshDomainSummary, singletonRemapTarget,
+  REBUILD_DIRTY_KEY, markGeneralDirty,
 } from './domain';
 import { applyBatchAssignments } from './rebuild';
-import { decaySigma, deserializeSigma, serializeSigma, meanSigma } from './gaussian';
+import { decaySigma, deserializeSigma, serializeSigma, meanSigma, SIGMA_MAX } from './gaussian';
 import { aiText, callAI, SMALL_MODEL } from './ai';
 import { groupSimilarByCosine, DEDUP_COS } from './retrieval';
+import { isJunkFact, META_STARTER_PREFIXES } from './junk';
 
-export async function updateDecay(env: Env): Promise<{ decayed: number; pruned: number }> {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const SEVEN_DAYS = 7 * 86400;
+// Sigma never grows past this; it was the hard-delete threshold. Retrieval stopped reinforcing by default,
+// so access_count stays 0 for nearly every row and can't mark a memory as unwanted: old memories go
+// fuzzy, they are not deleted.
+export const SIGMA_CAP = SIGMA_MAX;
 
-  // Batch 500 at a time to avoid D1 full-table-scan timeouts.
-  // Prioritise candidates that are cold (no access) or old — process worst-sigma rows first.
+export const DECAY_CURSOR_KEY = 'cron_decay_cursor';
+const DECAY_BATCH = 500;
+
+export async function updateDecay(env: Env): Promise<{ decayed: number }> {
+  // Batch 500 at a time to avoid D1 full-table-scan timeouts. Capped rows are no longer deleted, so a
+  // fixed "first 500" query re-selected the same rows every night: a KV rowid cursor pages through the
+  // table instead and wraps to 0 at the end.
+  const cursor = Number(await env.KV.get(DECAY_CURSOR_KEY)) || 0;
   const rows = await env.DB.prepare(
-    `SELECT id, sigma_diagonal, access_count, timestamp FROM memories
-     WHERE sigma_diagonal IS NOT NULL
-     ORDER BY access_count ASC, timestamp ASC
-     LIMIT 500`
-  ).all<{ id: string; sigma_diagonal: string; access_count: number; timestamp: number }>();
+    `SELECT rowid AS rid, id, sigma_diagonal, access_count, timestamp FROM memories
+     WHERE sigma_diagonal IS NOT NULL AND rowid > ?
+     ORDER BY rowid
+     LIMIT ?`
+  ).bind(cursor, DECAY_BATCH).all<{ rid: number; id: string; sigma_diagonal: string; access_count: number; timestamp: number }>();
+  const batch = rows.results ?? [];
+  await env.KV.put(DECAY_CURSOR_KEY, String(batch.length < DECAY_BATCH ? 0 : batch[batch.length - 1].rid));
 
-  let decayed = 0, pruned = 0;
+  let decayed = 0;
   const updateStmts: D1PreparedStatement[] = [];
-  const pruneIds: string[] = [];
 
-  for (const row of rows.results ?? []) {
+  for (const row of batch) {
+    const old = deserializeSigma(row.sigma_diagonal);
+    if (meanSigma(old) >= SIGMA_CAP) continue; // already at the cap: nothing to write
     const stability = 1 + Math.log((row.access_count ?? 0) + 1);
     const effectiveDelta = 0.02 / stability;
-    let sigma = decaySigma(deserializeSigma(row.sigma_diagonal), effectiveDelta);
-    const isColdStale = (row.access_count ?? 0) === 0 && (nowSec - (row.timestamp ?? 0)) > SEVEN_DAYS;
-    if (isColdStale) {
-      sigma = decaySigma(sigma, effectiveDelta);
-      sigma = decaySigma(sigma, effectiveDelta); // 3 total = ~3× cold penalty
-    }
-    if (meanSigma(sigma) > 2.0) {
-      pruneIds.push(row.id);
-      pruned++;
-    } else {
-      updateStmts.push(
-        env.DB.prepare('UPDATE memories SET sigma_diagonal = ? WHERE id = ?')
-          .bind(serializeSigma(sigma), row.id)
-      );
-      decayed++;
-    }
+    const sigma = decaySigma(old, effectiveDelta).map(v => Math.min(v, SIGMA_CAP));
+    updateStmts.push(
+      env.DB.prepare('UPDATE memories SET sigma_diagonal = ? WHERE id = ?')
+        .bind(serializeSigma(sigma), row.id)
+    );
+    decayed++;
   }
 
   // Batch all D1 writes — one API call instead of N, stays under limits
@@ -51,16 +53,8 @@ export async function updateDecay(env: Env): Promise<{ decayed: number; pruned: 
   for (let i = 0; i < updateStmts.length; i += CHUNK) {
     await env.DB.batch(updateStmts.slice(i, i + CHUNK));
   }
-  for (let i = 0; i < pruneIds.length; i += CHUNK) {
-    const chunk = pruneIds.slice(i, i + CHUNK);
-    await env.DB.batch([
-      ...chunk.map(id => env.DB.prepare('DELETE FROM memories WHERE id = ?').bind(id)),
-      ...chunk.map(id => env.DB.prepare('DELETE FROM memories_fts WHERE id = ?').bind(id)),
-    ]);
-  }
-  if (pruneIds.length) await env.VECTORIZE.deleteByIds(pruneIds);
 
-  return { decayed, pruned };
+  return { decayed };
 }
 
 // Nightly domain rebuild — classifies only domain='general' memories, time-budget guarded.
@@ -70,33 +64,46 @@ export async function cronRebuildBatch(env: Env, rowLimit: number, timeBudgetMs:
 
   // Only reclassify memories stuck in domain='general' — these failed initial classification.
   // No wipe-and-rebuild: domain anchors stay intact, no multi-night inconsistency window.
-  // No KV offset needed: general bucket stays small (~100-200 rows), runs in one cron tick.
+  // Each row is retried once: a KV rowid cursor skips rows already tried, so rows that really are
+  // 'general' aren't re-embedded and re-classified every night (no schema column needed).
+  // No anchors means classifyBatchDomains can only answer 'general': leave the cursor where it is.
+  if (!(await env.DB.prepare('SELECT 1 AS x FROM domain_anchors LIMIT 1').first())) return;
+  // Rows set to 'general' outside this batch (REBUILD_DIRTY_KEY) may sit behind the cursor: rewind once.
+  const dirty = await env.KV.get(REBUILD_DIRTY_KEY);
+  let cursor = Number(await env.KV.get(REBUILD_CURSOR_KEY)) || 0;
+  if (dirty && Number(dirty) <= cursor) cursor = Number(dirty) - 1;
+  const clearDirty = async () => {
+    if (dirty && (await env.KV.get(REBUILD_DIRTY_KEY)) === dirty) await env.KV.delete(REBUILD_DIRTY_KEY);
+  };
   const rows = await env.DB.prepare(
-    "SELECT id, text, domain, memory_type, project FROM memories WHERE domain = 'general' ORDER BY rowid LIMIT ?"
-  ).bind(rowLimit).all<{ id: string; text: string; domain: string; memory_type: string; project: string | null }>();
+    "SELECT rowid AS rid, id, text, domain, memory_type, project FROM memories WHERE domain = 'general' AND rowid > ? ORDER BY rowid LIMIT ?"
+  ).bind(cursor, rowLimit).all<{ rid: number; id: string; text: string; domain: string; memory_type: string; project: string | null }>();
 
   const batch = rows.results ?? [];
-  if (!batch.length) return;
+  if (!batch.length) { await clearDirty(); return; }
 
   const mus = await batchEmbed(batch.map(r => r.text), env);
   const assignments = await classifyBatchDomains(batch.map(r => r.text), mus, env, timeBudgetMs, start);
   await applyBatchAssignments(batch, mus, assignments, env);
+  await env.KV.put(REBUILD_CURSOR_KEY, String(batch[batch.length - 1].rid));
+  await clearDirty();
 }
 
-// Prune low-signal junk: cold episodic memories that are short, old, and never accessed.
-// Catches tool artifacts (git ops, file refs) and chat filler that slipped past SKIP rules.
-// Conservative criteria: all four must be true to avoid deleting real short facts.
+export const REBUILD_CURSOR_KEY = 'cron_rebuild_general_cursor';
+
+// Prune extraction meta junk ("Established context for ...") older than 30 days. access_count is no
+// longer a signal (retrieval doesn't reinforce by default, so almost every row has 0), so a row is
+// only deleted when it matches the same explicit junk test the write path uses.
 export async function pruneJunkMemories(env: Env): Promise<number> {
   const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400; // older than 30 days
   const rows = await env.DB.prepare(`
-    SELECT id FROM memories
-    WHERE access_count = 0
-      AND memory_type = 'episodic'
-      AND length(text) < 80
+    SELECT id, text FROM memories
+    WHERE memory_type = 'episodic'
       AND timestamp < ?
-  `).bind(cutoff).all<{ id: string }>();
+      AND (${META_STARTER_PREFIXES.map(() => 'text LIKE ?').join(' OR ')})
+  `).bind(cutoff, ...META_STARTER_PREFIXES.map(p => `${p}%`)).all<{ id: string; text: string }>();
 
-  const ids = (rows.results ?? []).map(r => r.id);
+  const ids = (rows.results ?? []).filter(r => isJunkFact(r.text)).map(r => r.id);
   if (!ids.length) return 0;
 
   // 100, not 500: now 5 delete statements per id (memories/fts/relations/entities/
@@ -246,6 +253,7 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
   if (singletonNames.length === 0) return `No singleton domains (all have >= ${minCount} memories).`;
 
   let totalReassigned = 0;
+  let minGeneralRid = Infinity;
   const d1Updates: ReturnType<typeof env.DB.prepare>[] = [];
   const vectorizeUpdates: { id: string; values: number[]; metadata: Record<string, string> }[] = [];
 
@@ -256,8 +264,8 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
 
   for (const singletonName of singletonNames) {
     const memories = await env.DB.prepare(
-      'SELECT id, text, memory_type, project FROM memories WHERE domain = ?'
-    ).bind(singletonName).all<{ id: string; text: string; memory_type: string; project: string }>();
+      'SELECT rowid AS rid, id, text, memory_type, project FROM memories WHERE domain = ?'
+    ).bind(singletonName).all<{ rid: number; id: string; text: string; memory_type: string; project: string }>();
 
     const batch = memories.results ?? [];
     if (batch.length === 0) continue;
@@ -280,11 +288,15 @@ export async function cleanupSingletons(env: Env, minCount = 3): Promise<string>
         metadata: { domain: bestDomain, memory_type: batch[i].memory_type, project: batch[i].project ?? 'default' },
       });
       totalReassigned++;
+      if (bestDomain === 'general' && batch[i].rid < minGeneralRid) minGeneralRid = batch[i].rid;
     }
   }
 
   for (let i = 0; i < d1Updates.length; i += 500) await env.DB.batch(d1Updates.slice(i, i + 500));
   if (vectorizeUpdates.length > 0) await env.VECTORIZE.upsert(vectorizeUpdates);
+  // Rows just moved into 'general' may sit behind the rebuild cursor; mark the lowest so
+  // cronRebuildBatch gives them their one classification attempt (rows moved to real anchors don't).
+  if (minGeneralRid !== Infinity) await markGeneralDirty(env, minGeneralRid);
 
   for (const name of singletonNames) {
     await env.DB.prepare('DELETE FROM domain_anchors WHERE name = ?').bind(name).run();
@@ -458,6 +470,7 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
   // rows "archived" and hard-delete them from D1/Vectorize with no backup
   // anywhere. Bail out before that can happen.
   if (!env.R2) return { archived: 0 };
+  if (env.COLD_ARCHIVE !== 'on') return { archived: 0 };
 
   const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400; // older than 30 days
   const rows = await env.DB.prepare(`

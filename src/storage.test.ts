@@ -272,6 +272,133 @@ describe('normalizeForExactMatch', () => {
   it('keeps digits', () => {
     expect(normalizeForExactMatch('Commit f542266 pushed')).toBe('commit f542266 pushed');
   });
+
+  it('ignores relative ages so day-to-day re-extractions match', () => {
+    expect(normalizeForExactMatch('Switched to D1 23d ago ● for storage'))
+      .toBe(normalizeForExactMatch('Switched to D1 24d ago ● for storage'));
+    expect(normalizeForExactMatch('Switched to D1 ~3d ago for storage')).toBe('switched to d1 for storage');
+    expect(normalizeForExactMatch('Switched to D1 3d ago for storage'))
+      .toBe(normalizeForExactMatch('Switched to D1 1mo ago for storage'));
+  });
+
+  it('keeps general-English ages, so different facts stay distinct', () => {
+    expect(normalizeForExactMatch('Moved to Chicago 5 years ago'))
+      .not.toBe(normalizeForExactMatch('Moved to Chicago 2 years ago'));
+  });
+
+  it('keeps numbers that are not relative ages', () => {
+    expect(normalizeForExactMatch('topK=2, threshold 0.65 over 30 days')).toBe('topk2 threshold 0.65 over 30 days');
+  });
+
+  it('keeps meaningful symbols and non-Latin text so distinct facts do not collide', () => {
+    const distinct: [string, string][] = [
+      ['Prefers C++ for systems work', 'Prefers C for systems work'],
+      ['Prefers C# for systems work', 'Prefers C for systems work'],
+      ['Prefers C++ for systems work', 'Prefers C# for systems work'],
+      ['Upgraded to Node 22.1', 'Upgraded to Node 221'],
+      ['Uses a-b split', 'Uses ab split'],
+      ['Path is src/api', 'Path is srcapi'],
+      ['好きな食べ物は寿司', '好きな食べ物はラーメン'],
+      ['Любит чай', 'Любит кофе'],
+      ['naïve approach', 'naive approach'],
+    ];
+    for (const [a, b] of distinct) expect(normalizeForExactMatch(a)).not.toBe(normalizeForExactMatch(b));
+    expect(normalizeForExactMatch('日本語 メモ')).toBe('日本語 メモ');
+  });
+
+  it('still collapses case, whitespace, trailing punctuation and compact ages', () => {
+    const n = normalizeForExactMatch('Prefers C++ for systems work');
+    expect(normalizeForExactMatch('prefers c++   for systems WORK.')).toBe(n);
+    expect(normalizeForExactMatch('Prefers C++ for systems work!')).toBe(n);
+    expect(normalizeForExactMatch('  Prefers C++ for systems work 3d ago ●  ')).toBe(n);
+    expect(normalizeForExactMatch('- Prefers C++ for systems work -')).toBe(n);
+    expect(normalizeForExactMatch('Upgraded to Node 22.1.')).toBe(normalizeForExactMatch('upgraded to node 22.1'));
+  });
+});
+
+// ── storeMemory write-time merges leave sigma/access alone ───────────────
+
+import { storeMemory } from './storage';
+
+function makeStoreEnv(opts: {
+  exactRow?: boolean;
+  candidate?: { id: string; score: number; text: string };
+  jev?: string;
+}) {
+  const sigma = serializeSigma(new Float32Array([0.3, 0.3, 0.3, 0.3]));
+  const runs: string[] = [];
+  const stmt = (sql: string) => {
+    const s: any = {
+      bind: () => s,
+      first: async () => (sql.includes('WHERE text = ?') && opts.exactRow ? { id: 'exact', sigma_diagonal: sigma } : null),
+      all: async () => {
+        if (sql.includes('memories_fts MATCH')) return { results: [] };
+        const c = opts.candidate;
+        return { results: c ? [{ id: c.id, sigma_diagonal: sigma, text: c.text, cluster_id: null, project: 'default' }] : [] };
+      },
+      run: async () => { runs.push(sql); return {}; },
+    };
+    return s;
+  };
+  const env = {
+    JEV_RERANK: opts.jev ? 'on' : 'off',
+    AI: { run: async () => ({ result: { answers: { action: { choice: opts.jev } } } }) },
+    KV: { get: async () => null, put: async () => {} },
+    VECTORIZE: {
+      query: async () => ({ matches: opts.candidate ? [{ id: opts.candidate.id, score: opts.candidate.score }] : [] }),
+      getByIds: async () => [],
+      upsert: async () => {},
+    },
+    DB: { prepare: stmt, batch: async (ops: any[]) => ops.map(() => ({})) },
+  } as any;
+  return { env, runs };
+}
+
+const MU = new Float32Array([0.5, 0.5, 0.5, 0.5]);
+
+describe('storeMemory write-time merges', () => {
+  it('exact D1 text match does not bump access_count or sigma', async () => {
+    const { env, runs } = makeStoreEnv({ exactRow: true });
+    const r = await storeMemory('Chose Cloudflare D1 over PlanetScale for storage', 'episodic', 'tech', 0.3, env, MU);
+    expect(r).toEqual({ action: 'merged', id: 'exact' });
+    expect(runs.length).toBe(1);
+    expect(runs[0]).not.toMatch(/access_count|sigma_diagonal/);
+  });
+
+  it('normalized match (relative age differs) merges without bumping access_count or sigma', async () => {
+    const { env, runs } = makeStoreEnv({
+      candidate: { id: 'old', score: 0.99, text: 'Chose Cloudflare D1 over PlanetScale 23d ago' },
+    });
+    const r = await storeMemory('Chose Cloudflare D1 over PlanetScale 24d ago', 'episodic', 'tech', 0.3, env, MU);
+    expect(r).toEqual({ action: 'merged', id: 'old' });
+    expect(runs.length).toBe(1);
+    expect(runs[0]).not.toMatch(/access_count|sigma_diagonal/);
+  });
+
+  it('sigma-gate merge (Jev off) keeps sigma, access_count and the old text unless the new text extends it', async () => {
+    const old = 'Chose Cloudflare D1 over PlanetScale for storage';
+    const reword = makeStoreEnv({ candidate: { id: 'near', score: 0.95, text: old } });
+    const r = await storeMemory('Picked D1 over PlanetScale as the storage layer', 'episodic', 'tech', 0.3, reword.env, MU);
+    expect(r).toEqual({ action: 'merged', id: 'near' });
+    expect(reword.runs.length).toBe(1);
+    expect(reword.runs[0]).not.toMatch(/access_count|sigma_diagonal|text = |domain = /);
+
+    const extend = makeStoreEnv({ candidate: { id: 'near', score: 0.95, text: old } });
+    await storeMemory(`${old} because of zero egress fees`, 'episodic', 'tech', 0.3, extend.env, MU);
+    expect(extend.runs[0]).toMatch(/text = \?/);
+    expect(extend.runs[0]).not.toMatch(/access_count|sigma_diagonal|domain = /);
+  });
+
+  it('Jev "same" merge does not bump access_count or sigma', async () => {
+    const { env, runs } = makeStoreEnv({
+      candidate: { id: 'near', score: 0.9, text: 'Uses Cloudflare D1 as the main database for memory storage' },
+      jev: 'same',
+    });
+    const r = await storeMemory('Chose Cloudflare D1 over PlanetScale for storage', 'episodic', 'tech', 0.3, env, MU);
+    expect(r).toEqual({ action: 'merged', id: 'near' });
+    expect(runs.length).toBe(1);
+    expect(runs[0]).not.toMatch(/access_count|sigma_diagonal/);
+  });
 });
 
 // ── selectMergeCandidate (project-scoped merge eligibility, 2026-07-17) ────
@@ -402,7 +529,7 @@ describe('jevMergeDecision', () => {
 describe('shouldExpireOnSupersede', () => {
   it('expires on a confident same-project verdict', () => {
     expect(shouldExpireOnSupersede(1.0, 'gaussian-memory-worker', 'gaussian-memory-worker')).toBe(true);
-    expect(shouldExpireOnSupersede(0.8, 'default', 'default')).toBe(true);
+    expect(shouldExpireOnSupersede(0.8, 'default', 'default', { domainA: 'x', domainB: 'x' })).toBe(true);
   });
 
   it('does not expire below the confidence floor', () => {
@@ -415,7 +542,28 @@ describe('shouldExpireOnSupersede', () => {
   });
 
   it('treats a missing project as default', () => {
-    expect(shouldExpireOnSupersede(0.9, null, 'default')).toBe(true);
+    expect(shouldExpireOnSupersede(0.9, null, 'default', { sim: 0.9 })).toBe(true);
+  });
+
+  // 2026-11-24: 82% of rows are project 'default' (any non-git cwd), so "same project" said nothing
+  // for them, and session summaries expired facts.
+  it('a default-project pair needs the same domain or cosine >= 0.85', () => {
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default', { domainA: 'golf', domainB: 'job-search', sim: 0.6 })).toBe(false);
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default')).toBe(false);
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default', { domainA: 'golf', domainB: 'job-search', sim: 0.85 })).toBe(true);
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default', { domainA: 'golf', domainB: 'golf', sim: 0.1 })).toBe(true);
+    expect(shouldExpireOnSupersede(0.95, 'p1', 'p1', { domainA: 'a', domainB: 'b', sim: 0.1 })).toBe(true);
+  });
+
+  it("does not treat two 'general' default-project memories as same-domain", () => {
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default', { domainA: 'general', domainB: 'general', sim: 0.5 })).toBe(false);
+    expect(shouldExpireOnSupersede(0.95, 'default', 'default', { domainA: 'general', domainB: 'general', sim: 0.9 })).toBe(true);
+  });
+
+  it('a session summary never expires a non-session memory', () => {
+    expect(shouldExpireOnSupersede(0.99, 'p1', 'p1', { newerType: 'session', olderType: 'semantic' })).toBe(false);
+    expect(shouldExpireOnSupersede(0.99, 'p1', 'p1', { newerType: 'session', olderType: 'session' })).toBe(true);
+    expect(shouldExpireOnSupersede(0.99, 'p1', 'p1', { newerType: 'semantic', olderType: 'session' })).toBe(true);
   });
 });
 

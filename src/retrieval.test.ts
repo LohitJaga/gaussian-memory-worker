@@ -1,8 +1,19 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// embed is mocked for the retrieve() reinforcement tests at the bottom; the pure-function tests don't use it.
+vi.mock('./embed', async (orig) => {
+  const actual = await orig<typeof import('./embed')>();
+  const unit = () => { const v = new Float32Array(8); v[0] = 1; return v; };
+  return { ...actual, embed: vi.fn(async () => unit()), batchEmbed: vi.fn(async (t: string[]) => t.map(unit)) };
+});
+
 import {
   RRF_K, rrfMerge, minMaxNormalize, normalizeCosineBatch, tokenize, jaccardSimilarity,
   dedupBySimilarity, groupSimilarByCosine, sigmaGate, applyDiversityCap, DEDUP_COS, projectScopeClause,
+  retrieve, lowInfoPenalty, LOW_INFO_FACTOR,
 } from './retrieval';
+import { serializeSigma, deserializeSigma, meanSigma } from './gaussian';
+import { handleToolCall } from './tools';
 
 // Map.get() is typed as T | undefined; these tests assert the key was just inserted,
 // so a thrown error here means the test setup itself is wrong, not a null-safety gap.
@@ -418,5 +429,143 @@ describe('projectScopeClause', () => {
   it('excludes the OR-default fallback when strictProject is true', () => {
     const result = projectScopeClause('my-project', true);
     expect(result).toEqual({ clause: 'AND project = ?', param: 'my-project' });
+  });
+});
+
+// ── retrieve() reinforcement + low-information penalty ─────────────────
+
+type Row = {
+  id: string; text: string; domain: string; cluster_id: string | null; memory_type: string;
+  sigma_diagonal: string; access_count: number; contradiction_flag: number; timestamp: number; last_accessed: number;
+};
+
+const now = Math.floor(Date.now() / 1000);
+const sig = (x: number) => serializeSigma(new Float32Array(8).fill(x));
+
+function makeEnv(rows: Row[]) {
+  const store = new Map(rows.map(r => [r.id, { ...r }]));
+  const kv = new Map<string, string>();
+  // Distinct vectors per row (pairwise cosine 0.5) so near-duplicate dedup keeps them all.
+  const vecFor = (k: number) => Array.from({ length: 8 }, (_, i) => (i === 0 || i === k + 1 ? Math.SQRT1_2 : 0));
+  const stmt = (sql: string) => {
+    let args: unknown[] = [];
+    const s = {
+      sql,
+      get args() { return args; },
+      bind(...a: unknown[]) { args = a; return s; },
+      async all() {
+        if (/FROM memories WHERE id IN/.test(sql)) return { results: [...store.values()].filter(r => args.includes(r.id)).map(r => ({ ...r })) };
+        return { results: [] };
+      },
+      async first() { return null; },
+      async run() { return { success: true }; },
+    };
+    return s;
+  };
+  const env: any = {
+    DB: {
+      prepare: vi.fn(stmt),
+      batch: vi.fn(async (stmts: ReturnType<typeof stmt>[]) => {
+        for (const st of stmts) {
+          if (!st.sql.startsWith('UPDATE memories SET last_accessed')) continue;
+          const [ts, sigma, id] = st.args as [number, string, string];
+          const r = store.get(id);
+          if (r) { r.last_accessed = ts; r.access_count += 1; r.sigma_diagonal = sigma; }
+        }
+        return [];
+      }),
+    },
+    KV: { get: vi.fn(async (k: string) => kv.get(k) ?? null), put: vi.fn(async (k: string, v: string) => { kv.set(k, v); }) },
+    VECTORIZE: { query: vi.fn(async () => ({ matches: rows.map((r, i) => ({ id: r.id, score: 0.9 - i * 0.01, values: vecFor(i) })), count: rows.length })) },
+    AI: { run: vi.fn(async () => null) },
+  };
+  return { env, store, kv };
+}
+
+const ROWS: Row[] = [
+  { id: 'fact-1', text: 'Lohit chose Cloudflare D1 for the memory store because Vectorize pairs with it', domain: 'infra', cluster_id: null, memory_type: 'episodic', sigma_diagonal: sig(0.6), access_count: 3, contradiction_flag: 0, timestamp: now - 86400, last_accessed: now - 86400 },
+  { id: 'sess-1', text: 'Session summary: worked on the Cloudflare D1 memory store and Vectorize indexing today', domain: 'infra', cluster_id: null, memory_type: 'session', sigma_diagonal: sig(0.6), access_count: 3, contradiction_flag: 0, timestamp: now - 86400, last_accessed: now - 86400 },
+];
+
+const snapshot = (store: Map<string, Row>) => [...store.values()].map(r => ({ id: r.id, ac: r.access_count, sigma: r.sigma_diagonal, la: r.last_accessed }));
+
+describe('retrieve reinforcement', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('default retrieve (twice) does not touch access_count, sigma, last_accessed or the hot tier', async () => {
+    const { env, store, kv } = makeEnv(ROWS);
+    const before = snapshot(store);
+    const r1 = await retrieve('Cloudflare D1 memory store', null, 8, env);
+    const r2 = await retrieve('Cloudflare D1 memory store', null, 8, env);
+    expect(r1.length).toBeGreaterThan(0);
+    expect(r2.length).toBeGreaterThan(0);
+    expect(snapshot(store)).toEqual(before);
+    expect(env.DB.batch).not.toHaveBeenCalled();
+    expect(kv.has('hot_tier')).toBe(false);
+    expect([...kv.keys()].filter(k => k.includes('hot'))).toEqual([]);
+  });
+
+  it('memory_retrieve tool with default args is read-only', async () => {
+    const { env, store } = makeEnv(ROWS);
+    const before = snapshot(store);
+    await handleToolCall('memory_retrieve', { query: 'Cloudflare D1 memory store' }, env);
+    await handleToolCall('memory_retrieve', { query: 'Cloudflare D1 memory store' }, env);
+    expect(snapshot(store)).toEqual(before);
+  });
+
+  it('reinforce=true updates returned non-session memories, never session ones', async () => {
+    const { env, store, kv } = makeEnv(ROWS);
+    const shown = await retrieve('Cloudflare D1 memory store', null, 8, env, 'default', false, { frozen: true });
+    expect(shown.map(r => r.id).sort()).toEqual(['fact-1', 'sess-1']);
+    await handleToolCall('memory_retrieve', { query: 'Cloudflare D1 memory store', reinforce: true }, env);
+    const fact = must(store.get('fact-1'));
+    const sess = must(store.get('sess-1'));
+    expect(fact.access_count).toBe(4);
+    expect(meanSigma(deserializeSigma(fact.sigma_diagonal))).toBeLessThan(0.6);
+    expect(fact.last_accessed).toBeGreaterThan(now - 60);
+    expect(sess.access_count).toBe(3);
+    expect(sess.sigma_diagonal).toBe(sig(0.6));
+    const hot = [...kv.entries()].find(([k]) => k.includes('hot'));
+    expect(JSON.parse(must(hot)[1])).toEqual(['fact-1']);
+  });
+
+  it('frozen overrides reinforce', async () => {
+    const { env, store } = makeEnv(ROWS);
+    const before = snapshot(store);
+    await retrieve('Cloudflare D1 memory store', null, 8, env, 'default', false, { frozen: true, reinforce: true });
+    expect(snapshot(store)).toEqual(before);
+  });
+});
+
+describe('lowInfoPenalty', () => {
+  it('penalizes meta-word junk', () => {
+    expect(lowInfoPenalty('Established context for recent work and decisions using date 2026-11-09')).toBe(LOW_INFO_FACTOR);
+  });
+
+  it('ignores numbers, dates and "ago" when measuring the meta share', () => {
+    expect(lowInfoPenalty('Used current date 2026-10-26 to resolve 13 days ago')).toBe(LOW_INFO_FACTOR);
+  });
+
+  it('penalizes only meta starters or a high share of the narrow meta set', () => {
+    expect(lowInfoPenalty('Used current session date after work')).toBe(1);
+    expect(lowInfoPenalty('Established context for recent work and decisions in the memory project')).toBe(LOW_INFO_FACTOR);
+    expect(lowInfoPenalty('Recent decisions and context, established')).toBe(LOW_INFO_FACTOR);
+  });
+
+  it('leaves real memories alone', () => {
+    expect(lowInfoPenalty('Lohit chose Cloudflare D1 for the memory store because Vectorize pairs with it')).toBe(1);
+    expect(lowInfoPenalty('Decided to move the session store to D1 after the recent KV outage')).toBe(1);
+  });
+
+  it('ranks junk below a real memory at the same cosine', async () => {
+    const junk: Row = { ...ROWS[0], id: 'junk-1', text: 'Established context for recent work and decisions using date 2026-11-09' };
+    const real: Row = { ...ROWS[0], id: 'real-1', text: 'Lohit chose Cloudflare D1 for recent work on the memory store' };
+    const { env } = makeEnv([junk, real]);
+    env.VECTORIZE.query = vi.fn(async () => ({ matches: [junk, real].map(r => ({ id: r.id, score: 0.8, values: [1, 0, 0, 0, 0, 0, 0, 0] })), count: 2 }));
+    const res = await retrieve('recent work context decisions', null, 8, env);
+    const j = res.find(r => r.id === 'junk-1');
+    const rl = res.find(r => r.id === 'real-1');
+    const realScore = must(rl).score;
+    expect(j === undefined || j.score < realScore).toBe(true);
   });
 });

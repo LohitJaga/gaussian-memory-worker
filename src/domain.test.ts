@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   deriveAnchorName, bestAnchor, ANCHOR_FLOOR_SIM, ANCHOR_ACCEPT_SIM, DOMAIN_CAP,
-  resolveLlmDomainChoice, singletonRemapTarget,
+  resolveLlmDomainChoice, singletonRemapTarget, confidentAnchorMatch, shouldUpdateCentroid,
+  classifyDomainForStore, ANCHOR_MARGIN,
 } from './domain';
 
 // ── deriveAnchorName ─────────────────────────────────────────────────────
@@ -123,43 +124,43 @@ describe('resolveLlmDomainChoice', () => {
     // Pre-fix this returned 'off-topic' unconditionally — the force-file path that
     // put README-editing memories in py-mu-pdf-project once DOMAIN_CAP was reached.
     const r = resolveLlmDomainChoice('off-topic', anchors, mu, true, 'on-topic');
-    expect(r).toEqual({ domain: 'on-topic', mintNew: false });
+    expect(r).toEqual({ domain: 'on-topic', mintNew: false, confident: false });
   });
 
   it('accepts an existing-anchor pick that clears the floor', () => {
     const r = resolveLlmDomainChoice('on-topic', anchors, mu, true, 'general');
-    expect(r).toEqual({ domain: 'on-topic', mintNew: false });
+    expect(r).toEqual({ domain: 'on-topic', mintNew: false, confident: true });
   });
 
   it('applies the floor off-cap too — the hole was never cap-specific', () => {
     const r = resolveLlmDomainChoice('off-topic', anchors, mu, false, 'general');
-    expect(r).toEqual({ domain: 'general', mintNew: false });
+    expect(r).toEqual({ domain: 'general', mintNew: false, confident: false });
   });
 
   it('an existing-anchor pick exactly AT the floor is accepted (>= semantics, matching the candidate filter)', () => {
     const at = [{ name: 'edge', emb: [ANCHOR_FLOOR_SIM, Math.sqrt(1 - ANCHOR_FLOOR_SIM ** 2), 0] }];
     const r = resolveLlmDomainChoice('edge', at, mu, true, 'general');
-    expect(r).toEqual({ domain: 'edge', mintNew: false });
+    expect(r).toEqual({ domain: 'edge', mintNew: false, confident: true });
   });
 
   it('unparseable LLM answer falls back without minting', () => {
     expect(resolveLlmDomainChoice(null, anchors, mu, true, 'on-topic'))
-      .toEqual({ domain: 'on-topic', mintNew: false });
+      .toEqual({ domain: 'on-topic', mintNew: false, confident: false });
   });
 
   it('"general" is returned as-is (never floor-checked, never minted)', () => {
     expect(resolveLlmDomainChoice('general', anchors, mu, true, 'on-topic'))
-      .toEqual({ domain: 'general', mintNew: false });
+      .toEqual({ domain: 'general', mintNew: false, confident: false });
   });
 
   it('a novel name at cap falls back instead of minting', () => {
     expect(resolveLlmDomainChoice('brand-new-domain', anchors, mu, true, 'on-topic'))
-      .toEqual({ domain: 'on-topic', mintNew: false });
+      .toEqual({ domain: 'on-topic', mintNew: false, confident: false });
   });
 
   it('a novel name off-cap mints a new anchor', () => {
     expect(resolveLlmDomainChoice('brand-new-domain', anchors, mu, false, 'general'))
-      .toEqual({ domain: 'brand-new-domain', mintNew: true });
+      .toEqual({ domain: 'brand-new-domain', mintNew: true, confident: true });
   });
 });
 
@@ -200,5 +201,89 @@ describe('singletonRemapTarget', () => {
       { name: 'edge', emb: [ANCHOR_FLOOR_SIM, Math.sqrt(1 - ANCHOR_FLOOR_SIM ** 2), 0] },
     ]);
     expect(target).toBe('edge');
+  });
+});
+
+// ── margin gate, confidence and centroid updates (2026-11-24) ─────────────
+// Anchors had collapsed toward the global mean (pairs up to 0.98), so the nearest anchor above
+// 0.82 was often a near-tie; every such pick, and every session summary, then moved a centroid.
+
+const unit = (c: number) => [c, Math.sqrt(1 - c * c), 0];
+const unitNeg = (c: number) => [c, -Math.sqrt(1 - c * c), 0];
+
+describe('confidentAnchorMatch', () => {
+  it('accepts a direct match that leads the runner-up by the margin', () => {
+    expect(confidentAnchorMatch([1, 0, 0], [{ name: 'a', emb: unit(0.9) }, { name: 'b', emb: unit(0.85) }])).toBe('a');
+  });
+
+  it('rejects a near-tie above the accept threshold', () => {
+    expect(confidentAnchorMatch([1, 0, 0], [{ name: 'a', emb: unit(0.9) }, { name: 'b', emb: unitNeg(0.89) }])).toBeNull();
+  });
+
+  it('rejects a lone anchor below the accept threshold', () => {
+    expect(confidentAnchorMatch([1, 0, 0], [{ name: 'a', emb: unit(ANCHOR_ACCEPT_SIM - 0.01) }])).toBeNull();
+  });
+
+  it('accepts a single anchor above the threshold (no runner-up)', () => {
+    expect(confidentAnchorMatch([1, 0, 0], [{ name: 'a', emb: unit(0.9) }])).toBe('a');
+  });
+
+  it('margin constant is 0.03', () => {
+    expect(ANCHOR_MARGIN).toBe(0.03);
+  });
+});
+
+describe('shouldUpdateCentroid', () => {
+  it('updates only for confident, non-session memories', () => {
+    expect(shouldUpdateCentroid(true, 'episodic')).toBe(true);
+    expect(shouldUpdateCentroid(false, 'episodic')).toBe(false);
+    expect(shouldUpdateCentroid(true, 'session')).toBe(false);
+  });
+});
+
+describe('classifyDomainForStore', () => {
+  function fakeEnv(anchors: { name: string; emb: number[] }[], ai: () => unknown) {
+    const prompts: string[] = [];
+    const env = {
+      DB: {
+        prepare: (_sql: string) => ({
+          bind: () => ({ run: async () => ({}) }),
+          all: async () => ({ results: anchors.map(a => ({ name: a.name, embedding: JSON.stringify(a.emb) })) }),
+        }),
+      },
+      KV: { get: async () => null, put: async () => {} },
+      AI: { run: async (_m: string, input: any) => { prompts.push(input.messages[0].content); return ai(); } },
+    } as any;
+    return { env, prompts };
+  }
+  const mu = new Float32Array([1, 0, 0]);
+
+  it('a clear direct match is confident and skips the LLM', async () => {
+    const { env, prompts } = fakeEnv([{ name: 'a', emb: unit(0.9) }, { name: 'b', emb: unit(0.5) }], () => { throw new Error('no'); });
+    expect(await classifyDomainForStore('x', env, mu)).toEqual({ domain: 'a', confident: true });
+    expect(prompts).toHaveLength(0);
+  });
+
+  it('a near-tie goes to the LLM; an explicit pick is confident', async () => {
+    const { env, prompts } = fakeEnv([{ name: 'aa', emb: unit(0.9) }, { name: 'bb', emb: unitNeg(0.89) }], () => ({ response: '{"domain":"bb"}' }));
+    expect(await classifyDomainForStore('x', env, mu)).toEqual({ domain: 'bb', confident: true });
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('LLM failure assigns general, not the nearest anchor', async () => {
+    const { env } = fakeEnv([{ name: 'a', emb: unit(0.7) }], () => { throw new Error('down'); });
+    expect(await classifyDomainForStore('x', env, mu)).toEqual({ domain: 'general', confident: false });
+  });
+
+  it('LLM answering general is not confident', async () => {
+    const { env } = fakeEnv([{ name: 'a', emb: unit(0.7) }], () => ({ response: '{"domain":"general"}' }));
+    expect(await classifyDomainForStore('x', env, mu)).toEqual({ domain: 'general', confident: false });
+  });
+
+  it('the prompt no longer tells the model to pick a domain "even loosely"', async () => {
+    const { env, prompts } = fakeEnv([{ name: 'a', emb: unit(0.7) }], () => ({ response: '{"domain":"general"}' }));
+    await classifyDomainForStore('x', env, mu);
+    expect(prompts[0]).not.toMatch(/even loosely/);
+    expect(prompts[0]).toMatch(/general/);
   });
 });

@@ -1,8 +1,9 @@
 import type { Env } from './types';
+import { FORMATTER_AGE } from './junk';
 import { embed, dotProduct } from './embed';
 import {
   initialSigma, deserializeSigma, serializeSigma,
-  kalmanMerge, shouldMerge, meanSigma,
+  shouldMerge, meanSigma,
 } from './gaussian';
 import { aiText, callAI, SMALL_MODEL, QuotaExceededError, QUOTA_COOLDOWN_KV_KEY } from './ai';
 
@@ -236,8 +237,23 @@ export function resolveSupersedeDirection(
 // 2026-10-10 a golf-coach note expired a default-project note. Weaker or cross-project verdicts are
 // recorded as 'possible_supersede' and both memories stay searchable.
 export const SUPERSEDE_MIN_CONFIDENCE = 0.8;
-export function shouldExpireOnSupersede(confidence: number, projectA: string | null, projectB: string | null): boolean {
-  return confidence >= SUPERSEDE_MIN_CONFIDENCE && (projectA ?? 'default') === (projectB ?? 'default');
+// 'default' is not a real project (every non-git cwd lands there, 82% of rows in Nov 2026), so a
+// default pair also needs the same domain or this cosine before the older memory is expired. And a
+// session summary never expires a non-session memory: 47 of 87 supersedes since Nov 1 came from
+// session summaries, several of them wrong.
+export const DEFAULT_PROJECT_SUPERSEDE_SIM = 0.85;
+export interface SupersedePair {
+  newerType?: string | null; olderType?: string | null;
+  domainA?: string | null; domainB?: string | null; sim?: number;
+}
+export function shouldExpireOnSupersede(
+  confidence: number, projectA: string | null, projectB: string | null, pair: SupersedePair = {},
+): boolean {
+  const project = projectA ?? 'default';
+  if (confidence < SUPERSEDE_MIN_CONFIDENCE || project !== (projectB ?? 'default')) return false;
+  if (pair.newerType === 'session' && pair.olderType !== 'session') return false;
+  if (project !== 'default') return true;
+  return (pair.domainA != null && pair.domainA !== 'general' && pair.domainA === pair.domainB) || (pair.sim ?? 0) >= DEFAULT_PROJECT_SUPERSEDE_SIM;
 }
 
 const FTS_STOPWORDS = new Set([
@@ -286,10 +302,21 @@ export function buildKeywordQuery(text: string, maxTerms = 20, minLength = 4, ex
   return terms.map(t => `"${t}"`).join(' OR ');
 }
 
-// Graphiti-style exact-match normalization: strips punctuation/case/whitespace differences
+// Graphiti-style exact-match normalization: strips case/whitespace/sentence-punctuation differences
 // so trivial surface variation ("Fixed bug!" vs "fixed bug") is recognized as the same text.
+// Letters/digits of any script and the meaningful symbols + # . - / are kept: an [a-z0-9] filter made
+// "C++"/"C#"/"C", "Node 22.1"/"Node 221" and all non-Latin text collide, and storeMemory merges equal
+// normalizations as the same fact. Trailing . - / on a word (sentence end, dangling dash) is dropped.
+// The retrieve formatter's compact ages ("23d ago ●") are stripped too: re-extracted copies of the same
+// fact differ only in that leaked age. General English ages ("5 years ago") are kept (see FORMATTER_AGE).
 export function normalizeForExactMatch(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+  return s.normalize('NFC').toLowerCase()
+    .replace(FORMATTER_AGE, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}+#./\-\s]/gu, '')
+    .split(/\s+/)
+    .map(w => w.replace(/[./-]+$/, ''))
+    .filter(Boolean)
+    .join(' ');
 }
 
 // Pure merge-candidate selection for storeMemory — extracted (2026-07-17) so the
@@ -439,12 +466,10 @@ export async function storeMemory(
   const exactRow = await env.DB.prepare(
     `SELECT id, sigma_diagonal FROM memories WHERE text = ? AND project = ? LIMIT 1`
   ).bind(text, project).first<{ id: string; sigma_diagonal: string }>().catch(() => null);
+  // Write-time merges (exact or Jev "same") leave sigma and access_count alone: a restatement is not a
+  // retrieval, and the hook re-extracting memories it had just injected used to pin them at the σ floor.
   if (exactRow) {
-    const existingSigma = deserializeSigma(exactRow.sigma_diagonal);
-    const [, newSigma] = kalmanMerge(mu, existingSigma, mu, existingSigma);
-    await env.DB.prepare(
-      `UPDATE memories SET sigma_diagonal = ?, last_accessed = ?, access_count = access_count + 1 WHERE id = ?`
-    ).bind(serializeSigma(newSigma), now, exactRow.id).run();
+    await env.DB.prepare(`UPDATE memories SET last_accessed = ? WHERE id = ?`).bind(now, exactRow.id).run();
     return { action: 'merged', id: exactRow.id };
   }
 
@@ -544,14 +569,12 @@ export async function storeMemory(
   for (const row of rows.results) {
     if (row.project !== project) continue;
     if (normalizeForExactMatch(row.text) === normalizedNew) {
-      const existingSigma = deserializeSigma(row.sigma_diagonal);
-      const [, newSigma] = kalmanMerge(mu, existingSigma, mu, existingSigma);
       const exactTypeClause = memoryType === 'session' ? ', memory_type = ?' : '';
       const exactTypeParams = memoryType === 'session'
-        ? [serializeSigma(newSigma), Math.floor(Date.now() / 1000), 'session', row.id]
-        : [serializeSigma(newSigma), Math.floor(Date.now() / 1000), row.id];
+        ? [Math.floor(Date.now() / 1000), 'session', row.id]
+        : [Math.floor(Date.now() / 1000), row.id];
       await env.DB.prepare(
-        `UPDATE memories SET sigma_diagonal = ?, last_accessed = ?, access_count = access_count + 1${exactTypeClause} WHERE id = ?`
+        `UPDATE memories SET last_accessed = ?${exactTypeClause} WHERE id = ?`
       ).bind(...exactTypeParams).run();
       return { action: 'merged', id: row.id };
     }
@@ -627,44 +650,35 @@ export async function storeMemory(
     await env.DB.prepare('UPDATE memories SET contradiction_flag = 1 WHERE id = ?').bind(bestId).run().catch(() => {});
   }
   // Jev "same" means nothing new, so the stored text, domain and vector stay as they are (a shorter
-  // restatement must not overwrite a richer original); only confidence and access move, like the
-  // exact-duplicate path above.
+  // restatement must not overwrite a richer original); like the exact-duplicate path above, sigma and
+  // access_count stay put too.
   if (jevAction === 'same' && bestId && bestSigma) {
-    const [, newSigma] = kalmanMerge(mu, sigma, mu, bestSigma);
-    await env.DB.prepare(
-      'UPDATE memories SET sigma_diagonal = ?, last_accessed = ?, access_count = access_count + 1 WHERE id = ?'
-    ).bind(serializeSigma(newSigma), now, bestId).run();
+    await env.DB.prepare('UPDATE memories SET last_accessed = ? WHERE id = ?').bind(now, bestId).run();
     return { action: 'merged', id: bestId };
   }
   // Without a Jev verdict the σ gate only sees near-verbatim repeats: it has no similarity floor of its
   // own, so two fresh (σ 0.50) memories about different things passed it and the second overwrote the
   // first (live 2026-10-09: a one-off slice note replaced an early-extension note at cosine < 0.80).
   const doMerge = jevAction ? jevAction === 'same' : Boolean(bestId && bestSigma && bestScore >= 0.92 && shouldMerge(mu, sigma, mu, bestSigma, mergeThreshold));
+  // Same write-time contract as the exact and Jev "same" merges: sigma, access_count, domain and the
+  // vector stay put. The text is replaced only by a strictly longer restatement that contains the old
+  // text, so a shorter or different wording never overwrites the original.
   if (bestId && bestSigma && doMerge) {
-    const [, newSigma] = kalmanMerge(mu, sigma, mu, bestSigma);
-
+    const oldText = bestRow?.text ?? '';
+    const newNorm = normalizeForExactMatch(text);
+    const replaceText = text.length > oldText.length && newNorm.includes(normalizeForExactMatch(oldText));
+    const sets = ['last_accessed = ?'];
+    const params: unknown[] = [now];
+    if (replaceText) { sets.push('text = ?'); params.push(text); }
     // Preserve 'session' type on merge — session summaries must not silently become episodic
-    const typeUpdate = memoryType === 'session' ? ', memory_type = ?' : '';
-    const typeParams = memoryType === 'session'
-      ? [serializeSigma(newSigma), now, text, domain, 'session', bestId]
-      : [serializeSigma(newSigma), now, text, domain, bestId];
-    await env.DB.prepare(`
-      UPDATE memories SET
-        sigma_diagonal = ?, last_accessed = ?,
-        access_count = access_count + 1, text = ?, domain = ?${typeUpdate}
-      WHERE id = ?
-    `).bind(...typeParams).run();
-    await env.DB.batch([
-      env.DB.prepare('DELETE FROM memories_fts WHERE id = ?').bind(bestId),
-      env.DB.prepare('INSERT INTO memories_fts (id, text, project) VALUES (?, ?, ?)').bind(bestId, text, project),
-    ]).catch(() => {});
-
-    await env.VECTORIZE.upsert([{
-      id: bestId,
-      values: Array.from(mu),
-      metadata: { domain, memory_type: memoryType, project },
-    }]);
-
+    if (memoryType === 'session') { sets.push('memory_type = ?'); params.push('session'); }
+    await env.DB.prepare(`UPDATE memories SET ${sets.join(', ')} WHERE id = ?`).bind(...params, bestId).run();
+    if (replaceText) {
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM memories_fts WHERE id = ?').bind(bestId),
+        env.DB.prepare('INSERT INTO memories_fts (id, text, project) VALUES (?, ?, ?)').bind(bestId, text, project),
+      ]).catch(() => {});
+    }
     return { action: 'merged', id: bestId };
   }
 

@@ -6,7 +6,7 @@
 // at the next start, from the same per-session offsets, so nothing is sent twice.
 import fs from 'fs';
 import path from 'path';
-import { HOME, loadEnv, readStdin, sessionStore, parseTranscript } from './gaussian-lib.mjs';
+import { HOME, loadEnv, readStdin, sessionStore, parseTranscript, MIN_NEW_CHARS } from './gaussian-lib.mjs';
 
 const input = await readStdin();
 const { worker, token } = loadEnv();
@@ -60,14 +60,14 @@ const meta = (p) => {
   } catch { return {}; }
 };
 
-// Only sessions sessionStore would actually extract count toward the cap (same 8KB / 2000-char
+// Only sessions sessionStore would actually extract count toward the cap (same MIN_NEW_CHARS
 // floors). Rollouts are ~45KB of instructions before the first turn, so bytes alone can't tell a
 // one-line `codex exec` apart, and those would otherwise take every slot on every start.
 const hasNew = (p, sid) => {
   let offset = 0;
   try { offset = parseInt(fs.readFileSync(path.join(stateDir, `offset_${sid}`), 'utf8'), 10) || 0; } catch { /* none yet */ }
-  try { if (fs.statSync(p).size < offset + 8000) return false; } catch { return false; }
-  return parseTranscript(p, offset).length >= 2000;
+  try { if (fs.statSync(p).size < offset + MIN_NEW_CHARS) return false; } catch { return false; }
+  return parseTranscript(p, offset).length >= MIN_NEW_CHARS;
 };
 
 let done = 0;
