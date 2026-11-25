@@ -816,6 +816,69 @@ function formatRetrieved(m: any, superseded: boolean, cohesion: number) {
   };
 }
 
+// A top-1 cosine at or above this is a near-verbatim match; Jev may skip or halve its calls.
+const CLEAR_MATCH_COSINE = 0.85;
+// Jev deadline: a slow (cold) call falls back to the first-stage order instead of pushing the
+// whole retrieval past the hook's timeout (seen live: 5.5 s cold vs ~3.3 s warm).
+const JEV_DEADLINE_MS = 2500;
+const JEV_NOTE_CHARS = 220;
+const JEV_CONTEXT_CHARS = 300;
+// Re-spaced scores step down 1% per rank under the old top score, so floors and caps still work.
+const RESPACE_STEP = 0.01;
+
+/** Human age of a memory for Jev's note metadata ("today", "3 days ago", "2 months ago"). */
+function jevAge(ts: number, nowSec: number): string {
+  const d = Math.max(0, (nowSec - ts) / 86400);
+  if (d < 1) { return 'today'; }
+  if (d < 2) { return 'yesterday'; }
+  if (d < 14) { return `${Math.round(d)} days ago`; }
+  if (d < 60) { return `${Math.round(d / 7)} weeks ago`; }
+  return `${Math.round(d / 30)} months ago`;
+}
+
+/**
+ * Listwise rerank with Jev (TypeSafe's decision model on Workers AI): one choice call over the
+ * top v.jev candidates returns a probability per note. Notes are re-ordered by probability and
+ * re-spaced under the old top score. Any error or timeout keeps the original order.
+ * @param env worker bindings (AI)
+ * @param kept candidates sorted by score; the head is re-ordered IN PLACE
+ * @param query the user query
+ * @param v variant switches: jev (head size), jevMeta (age/domain/type per note and the
+ *   previous turn), jevAvg (second call in reverse order, averaged, to cancel position bias),
+ *   jevFast === 1 (one call on a clear match)
+ * @param clearMatch true when the top-1 cosine is a near-verbatim match
+ * @param nowSec current unix time in seconds, for note ages
+ * @param context end of the previous assistant turn, if the caller passed it
+ * @param jevProb filled with id -> Jev probability for each reranked note
+ */
+async function jevRerank(
+  env: Env, kept: any[], query: string, v: Required<RetrievalVariant>, clearMatch: boolean,
+  nowSec: number, context: string | undefined, jevProb: Map<string, number>,
+): Promise<void> {
+  const head = kept.slice(0, v.jev);
+  const criteria = Object.fromEntries(head.map((c, k) => [
+    `n${k}`,
+    (v.jevMeta ? `[${jevAge(c.timestamp ?? nowSec, nowSec)}, ${c.domain}, ${c.type}] ` : '') + c.text.replace(/\s+/g, ' ').slice(0, JEV_NOTE_CHARS),
+  ]));
+  const prevTurn = (v.jevMeta && context) ? `\n\nThe end of the assistant's previous reply was:\n"${context.slice(-JEV_CONTEXT_CHARS)}"` : '';
+  const ask = (order: number[]) => (env.AI.run as any)('typesafe/jev', {
+    state: `A developer sent this message to their AI coding assistant:\n"${query}"${prevTurn}\n\nThe assistant can attach notes it saved earlier about this developer and their work.`,
+    questions: { best: { type: 'choice', instructions: 'Which saved note is the most useful context for responding to this message?', criteria: Object.fromEntries(order.map(k => [`n${k}`, criteria[`n${k}`]])) } },
+  }).catch((e: unknown) => { console.warn('[jev] rerank failed, keeping first-stage order:', String(e).slice(0, 200)); return null; });
+  const idx = head.map((_, k) => k);
+  const withDeadline = (pr: Promise<any>) => Promise.race([pr, new Promise(res => setTimeout(() => { console.warn('[jev] rerank timed out after 2.5 s'); res(null); }, JEV_DEADLINE_MS))]);
+  const twoCalls = v.jevAvg && !((v.jevFast === 1) && clearMatch);
+  const answers = await Promise.all((twoCalls ? [ask(idx), ask([...idx].reverse())] : [ask(idx)]).map(withDeadline));
+  const probSets = answers.map(jr => (jr?.result?.answers?.best?.probabilities ?? jr?.answers?.best?.probabilities) as Record<string, number> | undefined).filter(Boolean) as Record<string, number>[];
+  if (!probSets.length) { return; }
+  const probs = Object.fromEntries(idx.map(k => [`n${k}`, probSets.reduce((sum, p) => sum + (p[`n${k}`] ?? 0), 0) / probSets.length]));
+  head.forEach((c, k) => { jevProb.set(c.id, probs[`n${k}`] ?? 0); });
+  const topScore = head[0].score;
+  const sorted = [...head].sort((a, b) => (jevProb.get(b.id) ?? 0) - (jevProb.get(a.id) ?? 0));
+  sorted.forEach((c, i) => { c.score = topScore * (1 - RESPACE_STEP * i); });
+  kept.splice(0, head.length, ...sorted);
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -1289,37 +1352,8 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // by that probability and re-spaced under the old top score, like the rerank switch. Any error keeps
   // the original order. jevCut drops final notes below that probability (keeping at least 3).
   const jevProb = new Map<string, number>();
-  // jevFast (bench switch): on near-verbatim matches (top-1 cosine >= 0.85) use one Jev call instead of
-  // two (1) or skip Jev entirely (2), trading a little ranking for latency where the match is already clear.
-  const clearMatch = top1Cos >= 0.85;
-  if (v.jev > 0 && kept.length > 1 && !(v.jevFast === 2 && clearMatch)) {
-    const head = kept.slice(0, v.jev);
-    // jevMeta (bench switch): each note carries its age, project and type, and the state carries the end
-    // of the previous assistant turn when the caller passes opts.context.
-    const age = (ts: number) => { const d = Math.max(0, (nowSec - ts) / 86400); return d < 1 ? 'today' : d < 2 ? 'yesterday' : d < 14 ? `${Math.round(d)} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`; };
-    const criteria = Object.fromEntries(head.map((c, k) => [`n${k}`, (v.jevMeta ? `[${age(c.timestamp ?? nowSec)}, ${c.domain}, ${c.type}] ` : '') + c.text.replace(/\s+/g, ' ').slice(0, 220)]));
-    const prevTurn = v.jevMeta && opts.context ? `\n\nThe end of the assistant's previous reply was:\n"${opts.context.slice(-300)}"` : '';
-    // jevAvg (bench switch): a second call with the candidates in reverse order, run in parallel and
-    // averaged, cancels Jev's position sensitivity (measured +0.012 nDCG, top pick flips 36% otherwise).
-    const ask = (order: number[]) => (env.AI.run as any)('typesafe/jev', {
-      state: `A developer sent this message to their AI coding assistant:\n"${query}"${prevTurn}\n\nThe assistant can attach notes it saved earlier about this developer and their work.`,
-      questions: { best: { type: 'choice', instructions: 'Which saved note is the most useful context for responding to this message?', criteria: Object.fromEntries(order.map(k => [`n${k}`, criteria[`n${k}`]])) } },
-    }).catch((e: unknown) => { console.warn('[jev] rerank failed, keeping first-stage order:', String(e).slice(0, 200)); return null; });
-    const idx = head.map((_, k) => k);
-    // Deadline: a slow Jev call (cold start) falls back to the first-stage order instead of pushing the
-    // whole retrieval past the hook's timeout (seen live: 5.5 s cold vs ~3.3 s warm for the full hook).
-    const withDeadline = (pr: Promise<any>) => Promise.race([pr, new Promise(res => setTimeout(() => { console.warn('[jev] rerank timed out after 2.5 s'); res(null); }, 2500))]);
-    const twoCalls = v.jevAvg && !(v.jevFast === 1 && clearMatch);
-    const answers = await Promise.all((twoCalls ? [ask(idx), ask([...idx].reverse())] : [ask(idx)]).map(withDeadline));
-    const probSets = answers.map(jr => (jr?.result?.answers?.best?.probabilities ?? jr?.answers?.best?.probabilities) as Record<string, number> | undefined).filter(Boolean) as Record<string, number>[];
-    const probs = probSets.length ? Object.fromEntries(idx.map(k => [`n${k}`, probSets.reduce((sum, p) => sum + (p[`n${k}`] ?? 0), 0) / probSets.length])) : undefined;
-    if (probs) {
-      head.forEach((c, k) => { jevProb.set(c.id, probs[`n${k}`] ?? 0); });
-      const topScore = head[0].score;
-      const sorted = [...head].sort((a, b) => (jevProb.get(b.id) ?? 0) - (jevProb.get(a.id) ?? 0));
-      sorted.forEach((c, i) => { c.score = topScore * (1 - 0.01 * i); });
-      kept.splice(0, head.length, ...sorted);
-    }
+  if ((v.jev > 0) && (kept.length > 1) && !((v.jevFast === 2) && (top1Cos >= CLEAR_MATCH_COSINE))) {
+    await jevRerank(env, kept, query, v, top1Cos >= CLEAR_MATCH_COSINE, nowSec, opts.context, jevProb);
   }
   // jev2 (bench switch): second round for multi-hop questions. Vector neighbours of Jev's top 3 picks
   // join the top 25, and Jev picks again from the combined set, so a fact that only connects through
