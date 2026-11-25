@@ -215,6 +215,37 @@ describe('markUsedFromState', () => {
     expect(entries[0].retries).toBeGreaterThan(0);
   });
 
+  it('adds the final message when the transcript only has the turn\'s earlier text', async () => {
+    const { stateDir, fetchMock } = setup(AXON_REPLY);
+    const dir = tmp();
+    const transcript = path.join(dir, 'partial.jsonl');
+    fs.writeFileSync(transcript, jsonl([
+      { type: 'user', message: { role: 'user', content: 'when is my Axon round?' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'Checking your calendar.' }] } },
+    ]));
+    const entries: Record<string, unknown>[] = [];
+    const ids = await markUsedFromState({
+      input: JSON.stringify({ session_id: 'sess-1', transcript_path: transcript, last_assistant_message: AXON_REPLY }),
+      stateDir, worker: 'http://w', token: 't', log: (e: Record<string, unknown>) => entries.push(e),
+    });
+    expect(ids).toEqual(['id-axon']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(entries[0].result).toBe('marked');
+  });
+
+  it('does not use last_assistant_message when this turn wrote no text at all', async () => {
+    const { stateDir, fetchMock } = setup(AXON_REPLY);
+    const dir = tmp();
+    const transcript = path.join(dir, 'empty.jsonl');
+    fs.writeFileSync(transcript, jsonl([{ type: 'user', message: { role: 'user', content: 'when is my Axon round?' } }]));
+    const ids = await markUsedFromState({
+      input: JSON.stringify({ session_id: 'sess-1', transcript_path: transcript, last_assistant_message: AXON_REPLY }),
+      stateDir, worker: 'http://w', token: 't',
+    });
+    expect(ids).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  }, 10000);
+
   it('scores with the prompt saved in the state file', async () => {
     const { stateDir, fetchMock, input } = setup(AXON_REPLY);
     const file = path.join(stateDir, 'injected_sess-1.json');

@@ -553,6 +553,8 @@ export function lastTurnAssistantText(file, maxBytes = 4 * 1024 * 1024) {
 // Retries for a reply not yet flushed to the transcript when Stop fires: 4 x 750 ms = 3 s max.
 const REPLY_READ_RETRIES = 4;
 const REPLY_READ_RETRY_MS = 750;
+// How much of the final message's end must appear in the transcript text to count as present.
+const FINAL_MATCH_CHARS = 200;
 
 /**
  * Stop-hook step: scores the memories injected for this session's last prompt against the reply
@@ -572,19 +574,26 @@ export async function markUsedFromState({ input, stateDir, worker, token, timeou
     // back to last_assistant_message, which may be an earlier turn's text. Stop can fire before the
     // final assistant message is flushed to the transcript (logged 2026-11-25: replyChars 0 on a turn
     // that had a reply), so an empty read is retried a few times before giving up.
+    // A turn that wrote text, ran tools, then answered can also be read with only its earlier text
+    // (logged 2026-11-25: 288 chars read vs a 1,103-char final message). Stop's own
+    // last_assistant_message is that final message, so it's appended when the transcript doesn't
+    // have it yet, but only for a turn that wrote some text (otherwise it may be an earlier turn's).
+    const lastMsg = typeof data.last_assistant_message === 'string' ? data.last_assistant_message.trim() : '';
+    const hasFinal = (text) => !lastMsg || text.includes(lastMsg.slice(-FINAL_MATCH_CHARS));
     let reply = '';
     let retries = 0;
     if (data.transcript_path) {
       reply = lastTurnAssistantText(data.transcript_path);
-      while (!reply && retries < REPLY_READ_RETRIES) {
+      while ((!reply || !hasFinal(reply)) && retries < REPLY_READ_RETRIES) {
         await new Promise(res => setTimeout(res, REPLY_READ_RETRY_MS));
         retries++;
         reply = lastTurnAssistantText(data.transcript_path);
       }
-    } else if (typeof data.last_assistant_message === 'string') {
-      reply = data.last_assistant_message;
+      if (reply && !hasFinal(reply)) { reply = `${reply}\n${lastMsg}`; }
+    } else if (lastMsg) {
+      reply = lastMsg;
     }
-    const lastMsgChars = typeof data.last_assistant_message === 'string' ? data.last_assistant_message.length : -1;
+    const lastMsgChars = lastMsg ? lastMsg.length : -1;
     const base = { session: data.session_id, items: Array.isArray(state.items) ? state.items.length : 0, replyChars: reply.length, retries, lastMsgChars };
     if (!reply || !Array.isArray(state.items)) { log({ ...base, result: 'no-reply' }); return []; }
     const prompt = typeof state.prompt === 'string' ? state.prompt : '';
