@@ -105,6 +105,11 @@ function makeEnv(opts: { jev?: boolean; extraction?: string } = {}) {
     JEV_RERANK: opts.jev ? 'on' : undefined,
     AI: {
       run: async (model: string, input: any) => {
+        if (model.includes('reranker')) {
+          const qw = new Set(String(input.query).toLowerCase().match(/[a-z0-9]+/g) ?? []);
+          calls.push({ model, input: { n: input.contexts.length } });
+          return { response: input.contexts.map((c: { text: string }, id: number) => ({ id, score: (c.text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter(w => qw.has(w)).length - id / 100 })) };
+        }
         if (model.includes('bge')) {
           calls.push({ model, input: { n: input.text.length } });
           return { data: input.text.map((t: string) => fakeEmbed(t)) };
@@ -236,6 +241,10 @@ describe('golden master', () => {
       }
       out[`jev=${jev} domain-filter`] = slim(await retrieve('sigma decay', 'general', 5, env, 'gaussian', false, { frozen: true }));
       out[`jev=${jev} empty`] = slim(await retrieve('   ', null, 5, env));
+      for (const q of QUERIES.slice(0, 3)) {
+        out[`jev=${jev} rerank5 ${q}`] = slim(await retrieve(q, null, 5, env, 'gaussian', false, { frozen: true, variant: { rerank: 5 } }));
+        out[`jev=${jev} jev2 ${q}`] = slim(await retrieve(q, null, 5, env, 'gaussian', false, { frozen: true, variant: { jev: 40, jev2: true } }));
+      }
     }
     await expect(snap(out)).toMatchFileSnapshot('./__golden__/retrieve.json');
   });

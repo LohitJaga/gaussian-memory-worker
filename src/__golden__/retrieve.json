@@ -638,6 +638,378 @@
   }
  ],
  "jev=false empty": [],
+ "jev=false rerank5 what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false jev2 what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.279693,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.266223,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 1.252752,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 1.239282,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.225811,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false rerank5 how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.44167,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.427108,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.412546,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 1.397983,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false jev2 how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.44167,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.427108,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.412546,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 1.397983,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.383421,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 1.368859,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.354296,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "score": 1.339734,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.325172,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false rerank5 uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.227428,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.21503,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.202631,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.190233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false jev2 uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.227428,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.21503,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.202631,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.190233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.177835,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 1.165437,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 1.153038,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "score": 1.14064,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.128242,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
  "jev=true what embedding model do we use": [
   {
    "id": "00000000-0000-4000-8000-000000000025",
@@ -2412,5 +2784,497 @@
    "sigma": 0.5
   }
  ],
- "jev=true empty": []
+ "jev=true empty": [],
+ "jev=true rerank5 what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.279693,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.266223,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.252752,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.239282,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.225811,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true jev2 what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.279693,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.266223,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.252752,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.239282,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.225811,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true rerank5 how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.44167,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.427108,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.412546,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.397983,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.383421,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.368859,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.354296,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.339734,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.325172,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true jev2 how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.44167,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.427108,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.412546,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.397983,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.383421,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.368859,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.354296,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.339734,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.325172,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true rerank5 uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.227428,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.21503,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.202631,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.190233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.177835,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.165437,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.153038,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.14064,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.128242,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true jev2 uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.227428,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.21503,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.202631,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.190233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.177835,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.165437,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.153038,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.14064,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.128242,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ]
 }

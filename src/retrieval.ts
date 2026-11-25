@@ -879,6 +879,180 @@ async function jevRerank(
   kept.splice(0, head.length, ...sorted);
 }
 
+type MemoryRow = {
+  id: string; text: string; domain: string; cluster_id: string | null; memory_type: string;
+  sigma_diagonal: string; access_count: number; contradiction_flag: number; timestamp: number; last_accessed: number;
+};
+
+/**
+ * Loads the live (not expired) memory rows for a candidate pool, in the caller's project
+ * scope. D1 caps a statement at 100 bound parameters and the pool can reach 120+, so ids
+ * are fetched in chunks (one statement used to throw "too many SQL variables").
+ * @param env worker bindings
+ * @param ids candidate ids, any order
+ * @param project project scope
+ * @param strictProject when true, exclude 'default'-project memories too
+ * @param nowSec current unix time in seconds, for the valid_to check
+ * @returns the rows that exist, are live and are in scope (order not guaranteed)
+ */
+async function fetchLiveRows(
+  env: Env, ids: string[], project: string, strictProject: boolean, nowSec: number,
+): Promise<MemoryRow[]> {
+  const { clause, param } = projectScopeClause(project, strictProject);
+  const chunks = await Promise.all(chunk(ids, D1_ID_CHUNK).map(part => env.DB.prepare(
+    `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, access_count, contradiction_flag, timestamp, last_accessed
+     FROM memories WHERE id IN (${part.map(() => '?').join(',')}) ${clause} AND (valid_to IS NULL OR valid_to > ?)`
+  ).bind(...(param ? [...part, param, nowSec] : [...part, nowSec])).all<MemoryRow>()));
+  return chunks.flatMap(r => r.results ?? []);
+}
+
+// Synthetic cosines for candidates injected without a real query cosine, strongest evidence
+// first: a date cue (temporal) > cluster membership > keyword-only (FTS) > access frequency >
+// hot tier. They stay out of min-max normalization (see normalizeCosineBatch): normalized
+// alongside real hits they were crushed to ~0 and the injection sources did nothing.
+const SYNTHETIC_COS_TEMPORAL = 0.5;
+const SYNTHETIC_COS_CLUSTER = 0.45;
+const SYNTHETIC_COS_FTS = 0.4;
+const SYNTHETIC_COS_HOT_ACCESS = 0.35;
+const SYNTHETIC_COS_HOT = 0.3;
+
+/**
+ * Assigns a synthetic cosine to each injected candidate that has no real one. When a
+ * candidate came from several sources, the first source in the order below wins:
+ * temporal, cluster, hot-access, FTS-only, hot tier.
+ * @param cosineMap real query cosines by id (these ids are skipped)
+ * @param sources injected id lists; pass [] for fts and hot to switch them off (bench normFix)
+ * @returns id -> synthetic cosine
+ */
+export function buildSyntheticCosines(
+  cosineMap: Map<string, number>,
+  sources: { temporal: string[]; cluster: string[]; hotAccess: string[]; fts: string[]; hot: string[] },
+): Map<string, number> {
+  const synthetic = new Map<string, number>();
+  const assign = (ids: string[], value: number) => {
+    for (const id of ids) {
+      if (!cosineMap.has(id) && !synthetic.has(id)) { synthetic.set(id, value); }
+    }
+  };
+  assign(sources.temporal, SYNTHETIC_COS_TEMPORAL);
+  assign(sources.cluster, SYNTHETIC_COS_CLUSTER);
+  assign(sources.hotAccess, SYNTHETIC_COS_HOT_ACCESS);
+  assign(sources.fts, SYNTHETIC_COS_FTS);
+  assign(sources.hot, SYNTHETIC_COS_HOT);
+  return synthetic;
+}
+
+const JEV2_POOL = 25;
+const JEV2_ANCHORS = 3;
+const JEV2_NEIGHBOURS = 8;
+const JEV2_MAX_NEW = 20;
+
+/**
+ * Bench switch jev2: a second Jev round for multi-hop questions. Vector neighbours of the
+ * current top 3 join the top 25 and Jev picks again, so a fact that only connects through
+ * another fact (not the question's wording) can still be chosen. Re-orders kept IN PLACE;
+ * any error or timeout leaves it unchanged.
+ * @param env worker bindings
+ * @param kept candidates after the first Jev round, best first
+ * @param query the user query
+ * @param project project scope for the neighbour search
+ * @param strictProject when true, exclude 'default'-project memories too
+ */
+async function jevSecondRound(
+  env: Env, kept: any[], query: string, project: string, strictProject: boolean,
+): Promise<void> {
+  const anchors = kept.slice(0, JEV2_ANCHORS).filter(c => Array.isArray(c.vector) && c.vector.length > 0);
+  const nb = await Promise.all(anchors.map(a => queryVectorizeScoped(env, a.vector as number[], { topK: JEV2_NEIGHBOURS, returnValues: false, returnMetadata: 'none' }, project, strictProject).catch(() => ({ matches: [], count: 0 }) as VectorizeMatches)));
+  const keptIds = new Set(kept.map(c => c.id));
+  const newIds = [...new Set(nb.flatMap(r => (r.matches ?? []).map(m => m.id)))].filter(id => !keptIds.has(id)).slice(0, JEV2_MAX_NEW);
+  if (!newIds.length) { return; }
+  const nowS = Math.floor(Date.now() / 1000);
+  const rowsNb = (await env.DB.prepare(
+    `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, contradiction_flag, timestamp FROM memories WHERE id IN (${newIds.map(() => '?').join(',')}) AND (valid_to IS NULL OR valid_to > ?)`
+  ).bind(...newIds, nowS).all<{ id: string; text: string; domain: string; cluster_id: string; memory_type: string; sigma_diagonal: string; contradiction_flag: number; timestamp: number }>().catch(() => ({ results: [] }))).results ?? [];
+  const extras = rowsNb.map(r => ({ id: r.id, text: r.text, domain: r.domain, cluster_id: r.cluster_id, type: r.memory_type, timestamp: r.timestamp,
+    sigma: safeDeserializeSigma(r.sigma_diagonal), primaryScore: 0, score: 0, vector: [], contradiction: r.contradiction_flag === 1, freshnessBoost: 0, isFileEdit: false, activated: true } as any));
+  const pool2 = [...kept.slice(0, JEV2_POOL), ...extras];
+  const crit2 = Object.fromEntries(pool2.map((c, k) => [`n${k}`, c.text.replace(/\s+/g, ' ').slice(0, JEV_NOTE_CHARS)]));
+  const r2 = await Promise.race([(env.AI.run as any)('typesafe/jev', {
+    state: `A developer sent this message to their AI coding assistant:\n"${query}"\n\nThe assistant can attach notes it saved earlier about this developer and their work. Some notes only matter because they connect to other notes.`,
+    questions: { best: { type: 'choice', instructions: 'Which saved note is the most useful context for responding to this message?', criteria: crit2 } },
+  }).catch(() => null), new Promise(res => setTimeout(() => res(null), JEV_DEADLINE_MS))]) as any;
+  const p2 = (r2?.result?.answers?.best?.probabilities ?? r2?.answers?.best?.probabilities) as Record<string, number> | undefined;
+  if (!p2) { return; }
+  const topScore = kept[0].score;
+  const order = pool2.map((c, k) => [c, p2[`n${k}`] ?? 0] as const).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  order.forEach((c, i) => { c.score = topScore * (1 - RESPACE_STEP * i); });
+  kept.splice(0, JEV2_POOL, ...order);
+}
+
+const CROSS_ENCODER_TEXT_CHARS = 1500;
+
+/**
+ * Bench switch rerank (2026-10-09): a cross-encoder reads the query and each memory together
+ * and re-orders the top n; scores are re-spaced under the old top score so the floor and caps
+ * still work. Re-orders kept IN PLACE; a failed or partial answer leaves it unchanged.
+ * @param env worker bindings (AI)
+ * @param kept candidates, best first
+ * @param query the user query
+ * @param n how many of the top candidates to rerank
+ */
+async function crossEncoderRerank(env: Env, kept: any[], query: string, n: number): Promise<void> {
+  const head = kept.slice(0, n);
+  const rr = await callAI(env, '@cf/baai/bge-reranker-base', { query, contexts: head.map(c => ({ text: c.text.slice(0, CROSS_ENCODER_TEXT_CHARS) })) }).catch(() => null) as any;
+  const order = (rr?.response ?? []) as { id: number; score: number }[];
+  if (order.length !== head.length) { return; }
+  const topScore = head[0].score;
+  const sorted = [...order].sort((a, b) => b.score - a.score).map(o => head[o.id]);
+  sorted.forEach((c, i) => { c.score = topScore * (1 - RESPACE_STEP * i); });
+  kept.splice(0, head.length, ...sorted);
+}
+
+// Guarantee slots: activation clusters can drown temporal hits and injected sources even
+// with a boost, so a few that missed the floor are appended anyway.
+const TEMPORAL_SESSION_SLOTS = 2;
+const INJECTED_SLOTS = 2;
+
+/**
+ * Session summaries from a time-cue window ("yesterday") that missed the cut.
+ * @param kept all ranked candidates
+ * @param top the current result list
+ * @param temporalIds every id inside the time window
+ * @returns up to TEMPORAL_SESSION_SLOTS session memories to append, in kept order
+ */
+export function pickMissedTemporalSessions<T extends { id: string; type: string }>(
+  kept: T[], top: T[], temporalIds: Set<string>,
+): T[] {
+  const inTop = new Set(top.map(c => c.id));
+  return kept
+    .filter(c => temporalIds.has(c.id) && (c.type === 'session') && !inTop.has(c.id))
+    .slice(0, TEMPORAL_SESSION_SLOTS);
+}
+
+/**
+ * Injected-source picks for vague queries (2026-07-09). The floor is anchored to the top
+ * cosine-native scores, so cluster-routed and access-frequency candidates could never clear
+ * it. The injected pool has no topical signal by construction, so slots go by query-token
+ * overlap first, score second (e.g. "key value" finds the Bayesian-vs-KV decision, q34).
+ * @param kept all ranked candidates
+ * @param top the current result list
+ * @param injectedIds ids that came from the cluster or access-frequency sources
+ * @param searchQuery the query text used for token overlap
+ * @returns up to INJECTED_SLOTS candidates to append
+ */
+export function pickMissedInjected<T extends { id: string; text: string; score: number }>(
+  kept: T[], top: T[], injectedIds: Set<string>, searchQuery: string,
+): T[] {
+  const inTop = new Set(top.map(c => c.id));
+  const qTokens = tokenize(searchQuery);
+  return kept
+    .filter(c => injectedIds.has(c.id) && !inTop.has(c.id))
+    .map(c => ({ c, ov: jaccardSimilarity(qTokens, tokenize(c.text)) }))
+    .sort((a, b) => (b.ov - a.ov) || (b.c.score - a.c.score))
+    .slice(0, INJECTED_SLOTS)
+    .map(w => w.c);
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -1143,36 +1317,14 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   const clusterOnlyIds = clusterRoutedIds.filter(id => !results.matches.some(m => m.id === id));
   const hotAccessOnlyIds = hotAccessIds.filter(id => !results.matches.some(m => m.id === id));
   const allIds = [...new Set([...hotOnlyIds.slice(0, 10), ...temporalOnlyIds.slice(0, 15), ...results.matches.map(m => m.id), ...ftsOnlyIds, ...clusterOnlyIds, ...hotAccessOnlyIds])].slice(0, v.wide ? 200 : 120);
-  const { clause: projectClause, param: projectParam } = projectScopeClause(project, strictProject);
   const nowSec = Math.floor(Date.now() / 1000);
-  // D1 caps a statement at 100 bound parameters and allIds can reach 120, so fetch in chunks.
-  // A single statement used to throw "too many SQL variables" once the pool got that large.
-  const rowChunks = await Promise.all(chunk(allIds, D1_ID_CHUNK).map(ids => env.DB.prepare(
-    `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, access_count, contradiction_flag, timestamp, last_accessed
-     FROM memories WHERE id IN (${ids.map(() => '?').join(',')}) ${projectClause} AND (valid_to IS NULL OR valid_to > ?)`
-  ).bind(...(projectParam ? [...ids, projectParam, nowSec] : [...ids, nowSec])).all<{
-    id: string; text: string; domain: string; cluster_id: string | null; memory_type: string;
-    sigma_diagonal: string; access_count: number; contradiction_flag: number; timestamp: number; last_accessed: number;
-  }>()));
-  const rows = { results: rowChunks.flatMap(r => r.results ?? []) };
+  const rows = { results: await fetchLiveRows(env, allIds, project, strictProject, nowSec) };
 
   const cosineMap = new Map(results.matches.map(m => [m.id, m.score]));
-  // Injected candidates (no real query cosine) get a SYNTHETIC score, kept in a separate
-  // map so normalization can exempt them (see normalizeCosineBatch — running these through
-  // min-max alongside real hits crushed them to ~0 and made the injection sources no-ops).
-  // Temporal 0.5 > cluster-routed 0.45 (membership is weaker evidence than a date cue) >
-  // access-frequency 0.35 (zero embedding relation by construction — wins on its boosts).
-  const syntheticCosMap = new Map<string, number>();
-  for (const id of temporalOnlyIds) { if (!cosineMap.has(id)) { syntheticCosMap.set(id, 0.5);  }}
-  for (const id of clusterOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.45);  }}
-  for (const id of hotAccessOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.35);  }}
-  // normFix (default on, switchable for bench A/B): keyword-only and hot-tier-only candidates have no real
-  // cosine; without a synthetic value they enter min-max as cos=0, become the batch
-  // minimum, and squeeze the real hits' range. FTS-only carries real keyword evidence.
-  if (v.normFix) {
-    for (const id of ftsOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.4);  }}
-    for (const id of hotOnlyIds) { if (!cosineMap.has(id) && !syntheticCosMap.has(id)) { syntheticCosMap.set(id, 0.3);  }}
-  }
+  const syntheticCosMap = buildSyntheticCosines(cosineMap, {
+    temporal: temporalOnlyIds, cluster: clusterOnlyIds, hotAccess: hotAccessOnlyIds,
+    fts: v.normFix ? ftsOnlyIds : [], hot: v.normFix ? hotOnlyIds : [],
+  });
   const vectorMap = new Map(results.matches.map(m => [m.id, m.values as number[] ?? []]));
 
   const clusterCohesionMap = await computeClusterCohesion(env, allIds);
@@ -1359,46 +1511,14 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // join the top 25, and Jev picks again from the combined set, so a fact that only connects through
   // another fact (not through the question's wording) can still be chosen.
   if (v.jev2 && jevProb.size && kept.length > 1) {
-    const anchors = kept.slice(0, 3).filter(c => Array.isArray(c.vector) && c.vector.length > 0);
-    const nb = await Promise.all(anchors.map(a => queryVectorizeScoped(env, a.vector as number[], { topK: 8, returnValues: false, returnMetadata: 'none' }, project, strictProject).catch(() => ({ matches: [], count: 0 }) as VectorizeMatches)));
-    const keptIds = new Set(kept.map(c => c.id));
-    const newIds = [...new Set(nb.flatMap(r => (r.matches ?? []).map(m => m.id)))].filter(id => !keptIds.has(id)).slice(0, 20);
-    if (newIds.length) {
-      const nowS = Math.floor(Date.now() / 1000);
-      const rowsNb = (await env.DB.prepare(
-        `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, contradiction_flag, timestamp FROM memories WHERE id IN (${newIds.map(() => '?').join(',')}) AND (valid_to IS NULL OR valid_to > ?)`
-      ).bind(...newIds, nowS).all<{ id: string; text: string; domain: string; cluster_id: string; memory_type: string; sigma_diagonal: string; contradiction_flag: number; timestamp: number }>().catch(() => ({ results: [] }))).results ?? [];
-      const extras = rowsNb.map(r => ({ id: r.id, text: r.text, domain: r.domain, cluster_id: r.cluster_id, type: r.memory_type, timestamp: r.timestamp,
-        sigma: safeDeserializeSigma(r.sigma_diagonal), primaryScore: 0, score: 0, vector: [], contradiction: r.contradiction_flag === 1, freshnessBoost: 0, isFileEdit: false, activated: true } as any));
-      const pool2 = [...kept.slice(0, 25), ...extras];
-      const crit2 = Object.fromEntries(pool2.map((c, k) => [`n${k}`, c.text.replace(/\s+/g, ' ').slice(0, 220)]));
-      const r2 = await Promise.race([(env.AI.run as any)('typesafe/jev', {
-        state: `A developer sent this message to their AI coding assistant:\n"${query}"\n\nThe assistant can attach notes it saved earlier about this developer and their work. Some notes only matter because they connect to other notes.`,
-        questions: { best: { type: 'choice', instructions: 'Which saved note is the most useful context for responding to this message?', criteria: crit2 } },
-      }).catch(() => null), new Promise(res => setTimeout(() => res(null), 2500))]) as any;
-      const p2 = (r2?.result?.answers?.best?.probabilities ?? r2?.answers?.best?.probabilities) as Record<string, number> | undefined;
-      if (p2) {
-        const topScore = kept[0].score;
-        const order = pool2.map((c, k) => [c, p2[`n${k}`] ?? 0] as const).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-        order.forEach((c, i) => { c.score = topScore * (1 - 0.01 * i); });
-        kept.splice(0, 25, ...order);
-      }
-    }
+    await jevSecondRound(env, kept, query, project, strictProject);
   }
 
   // rerank (bench switch, 2026-10-09): a cross-encoder reads query and memory together and
   // re-orders the top N; their scores are re-spaced under the old top score so the floor and
   // caps below keep working unchanged.
   if (v.rerank > 0 && kept.length > 1) {
-    const head = kept.slice(0, v.rerank);
-    const rr = await callAI(env, '@cf/baai/bge-reranker-base', { query, contexts: head.map(c => ({ text: c.text.slice(0, 1500) })) }).catch(() => null) as any;
-    const order = (rr?.response ?? []) as { id: number; score: number }[];
-    if (order.length === head.length) {
-      const topScore = head[0].score;
-      const sorted = [...order].sort((a, b) => b.score - a.score).map(o => head[o.id]);
-      sorted.forEach((c, i) => { c.score = topScore * (1 - 0.01 * i); });
-      kept.splice(0, head.length, ...sorted);
-    }
+    await crossEncoderRerank(env, kept, query, v.rerank);
   }
 
   // Threshold-based retrieval: return ALL above score floor, not a hard topK.
@@ -1429,13 +1549,10 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Temporal de-biasing: activation clusters can drown temporal hits even with a score boost.
   // Guarantee up to 2 session summaries from the temporal window make it into results.
   const guaranteedTemporalIds = new Set<string>();
-  if (temporalWindowDays >= 0 && allTemporalIds.size > 0) {
-    const topIdSetTemp = new Set(top.map(c => c.id));
-    const missedTemporalSessions = kept
-      .filter(c => allTemporalIds.has(c.id) && c.type === 'session' && !topIdSetTemp.has(c.id))
-      .slice(0, 2);
-    top.push(...missedTemporalSessions);
-    missedTemporalSessions.forEach(c => { guaranteedTemporalIds.add(c.id); });
+  if ((temporalWindowDays >= 0) && (allTemporalIds.size > 0)) {
+    const picks = pickMissedTemporalSessions(kept, top, allTemporalIds);
+    top.push(...picks);
+    picks.forEach(c => { guaranteedTemporalIds.add(c.id); });
   }
 
   // Injected-source guarantee (2026-07-09, experiments 3/4 redesigned): the adaptive
@@ -1449,25 +1566,11 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // cosine-reachable in a top-100 window but sits at rank 8 of the global access pool;
   // it was injected, scored, and then floor-cut on every earlier run.
   const guaranteedInjectedIds = new Set<string>();
-  if (!v.noGuarantee && entityTokens.length === 0 && (clusterOnlyIds.length > 0 || hotAccessOnlyIds.length > 0)) {
-    const injectedIdSet = new Set([...clusterOnlyIds, ...hotAccessOnlyIds]);
-    const topIdSetInj = new Set(top.map(c => c.id));
-    const missedInjected = kept.filter(c => injectedIdSet.has(c.id) && !topIdSetInj.has(c.id));
-    // Rank slot candidates by query-token overlap first, activation score second.
-    // Within the injected pool there is NO topical signal by construction (that was the
-    // point of the access-frequency source), so pure score ranking just hands the slots
-    // to whatever is globally hottest/most recent. Token overlap is a fair non-embedding
-    // topical signal — it catches casual queries whose informal keywords appear verbatim
-    // in the stored fact ("key value" -> the Bayesian-vs-KV decision) where FTS5 already
-    // failed (its implicit-AND requires EVERY casual token, e.g. "yk", to appear).
-    const qTokens = tokenize(searchQuery);
-    const withOverlap = missedInjected
-      .map(c => ({ c, ov: jaccardSimilarity(qTokens, tokenize(c.text)) }))
-      .sort((a, b) => (b.ov - a.ov) || (b.c.score - a.c.score));
-    for (const w of withOverlap.slice(0, 2)) {
-      top.push(w.c);
-      guaranteedInjectedIds.add(w.c.id); // exempt from the diversity cap below — see applyDiversityCap
-    }
+  if (!v.noGuarantee && (entityTokens.length === 0) && ((clusterOnlyIds.length > 0) || (hotAccessOnlyIds.length > 0))) {
+    const picks = pickMissedInjected(kept, top, new Set([...clusterOnlyIds, ...hotAccessOnlyIds]), searchQuery);
+    top.push(...picks);
+    // Exempt from the diversity cap below (see applyDiversityCap).
+    picks.forEach(c => { guaranteedInjectedIds.add(c.id); });
   }
 
   if (opts.trace) {
