@@ -550,6 +550,10 @@ export function lastTurnAssistantText(file, maxBytes = 4 * 1024 * 1024) {
   }
 }
 
+// Retries for a reply not yet flushed to the transcript when Stop fires: 4 x 750 ms = 3 s max.
+const REPLY_READ_RETRIES = 4;
+const REPLY_READ_RETRY_MS = 750;
+
 /**
  * Stop-hook step: scores the memories injected for this session's last prompt against the reply
  * and calls memory_mark_used with the used ids (deduplicated, at most 50). The state file is
@@ -565,10 +569,23 @@ export async function markUsedFromState({ input, stateDir, worker, token, timeou
     if (!fs.existsSync(file)) { log({ session: data.session_id, result: 'no-state' }); return []; }
     const state = JSON.parse(fs.readFileSync(file, 'utf8'));
     // With a transcript, its last turn is the reply; an empty turn skips scoring rather than falling
-    // back to last_assistant_message, which may be an earlier turn's text.
-    const reply = data.transcript_path ? lastTurnAssistantText(data.transcript_path)
-      : typeof data.last_assistant_message === 'string' ? data.last_assistant_message : '';
-    const base = { session: data.session_id, items: Array.isArray(state.items) ? state.items.length : 0, replyChars: reply.length };
+    // back to last_assistant_message, which may be an earlier turn's text. Stop can fire before the
+    // final assistant message is flushed to the transcript (logged 2026-11-25: replyChars 0 on a turn
+    // that had a reply), so an empty read is retried a few times before giving up.
+    let reply = '';
+    let retries = 0;
+    if (data.transcript_path) {
+      reply = lastTurnAssistantText(data.transcript_path);
+      while (!reply && retries < REPLY_READ_RETRIES) {
+        await new Promise(res => setTimeout(res, REPLY_READ_RETRY_MS));
+        retries++;
+        reply = lastTurnAssistantText(data.transcript_path);
+      }
+    } else if (typeof data.last_assistant_message === 'string') {
+      reply = data.last_assistant_message;
+    }
+    const lastMsgChars = typeof data.last_assistant_message === 'string' ? data.last_assistant_message.length : -1;
+    const base = { session: data.session_id, items: Array.isArray(state.items) ? state.items.length : 0, replyChars: reply.length, retries, lastMsgChars };
     if (!reply || !Array.isArray(state.items)) { log({ ...base, result: 'no-reply' }); return []; }
     const prompt = typeof state.prompt === 'string' ? state.prompt : '';
     const ids = [...new Set(state.items.filter(it => it?.id && usedBy(it.text, reply, prompt)).map(it => it.id))].slice(0, 50);

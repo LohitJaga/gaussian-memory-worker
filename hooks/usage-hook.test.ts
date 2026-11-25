@@ -196,6 +196,25 @@ describe('markUsedFromState', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('waits for a reply that lands in the transcript just after Stop fires', async () => {
+    const { stateDir, fetchMock } = setup(AXON_REPLY);
+    const dir = tmp();
+    const transcript = path.join(dir, 'late.jsonl');
+    fs.writeFileSync(transcript, jsonl([{ type: 'user', message: { role: 'user', content: 'when is my Axon round?' } }]));
+    setTimeout(() => {
+      fs.appendFileSync(transcript, jsonl([{ type: 'assistant', message: { content: [{ type: 'text', text: AXON_REPLY }] } }]));
+    }, 500);
+    const entries: Record<string, unknown>[] = [];
+    const ids = await markUsedFromState({
+      input: JSON.stringify({ session_id: 'sess-1', transcript_path: transcript }),
+      stateDir, worker: 'http://w', token: 't', log: (e: Record<string, unknown>) => entries.push(e),
+    });
+    expect(ids).toEqual(['id-axon']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(entries[0].result).toBe('marked');
+    expect(entries[0].retries).toBeGreaterThan(0);
+  });
+
   it('scores with the prompt saved in the state file', async () => {
     const { stateDir, fetchMock, input } = setup(AXON_REPLY);
     const file = path.join(stateDir, 'injected_sess-1.json');
