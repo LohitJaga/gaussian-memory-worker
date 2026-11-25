@@ -751,6 +751,71 @@ async function computeClusterCohesion(env: Env, allIds: string[]): Promise<Map<s
   return clusterCohesionMap;
 }
 
+/**
+ * Finds which of the given memories a newer memory has superseded, so callers can flag them.
+ * @param env worker bindings
+ * @param ids returned memory ids
+ * @returns the subset of ids that are the target of a 'supersedes' relation
+ */
+async function fetchSupersededIds(env: Env, ids: string[]): Promise<Set<string>> {
+  const supersededSet = new Set<string>();
+  if (ids.length === 0) { return supersededSet; }
+  const relRows = await env.DB.prepare(
+    `SELECT to_id FROM memory_relations WHERE relation_type = 'supersedes' AND to_id IN (${ids.map(() => '?').join(',')})`
+  ).bind(...ids).all<{ to_id: string }>();
+  for (const r of relRows.results ?? []) { supersededSet.add(r.to_id); }
+  return supersededSet;
+}
+
+// Display markers. Drift arrow from mean sigma: confident (up) below 0.35, uncertain (down)
+// above 0.6. Cluster mark from the cohesion bonus: strong above 0.08, weak above 0.03.
+const DRIFT_CONFIDENT_SIGMA = 0.35;
+const DRIFT_UNCERTAIN_SIGMA = 0.6;
+const STRONG_COHESION = 0.08;
+const WEAK_COHESION = 0.03;
+
+/**
+ * Shapes one ranked candidate into retrieve()'s return row.
+ * @param m the ranked candidate
+ * @param superseded true when a newer memory supersedes this one
+ * @param cohesion its cluster cohesion bonus (0 when none)
+ * @returns the public row: text prefixed with [SUPERSEDED] or [CONTRADICTED ...] when
+ *   relevant, the clean domain plus a display domain with drift and cluster markers, and
+ *   mean sigma rounded to 3 places
+ */
+function formatRetrieved(m: any, superseded: boolean, cohesion: number) {
+  const sig = meanSigma(m.sigma);
+  let drift = '→';
+  if (sig < DRIFT_CONFIDENT_SIGMA) {
+    drift = '↑';
+  } else if (sig > DRIFT_UNCERTAIN_SIGMA) {
+    drift = '↓';
+  }
+  let clusterMark = '';
+  if (cohesion > STRONG_COHESION) {
+    clusterMark = ' ◆';
+  } else if (cohesion > WEAK_COHESION) {
+    clusterMark = ' ◇';
+  }
+  let baseText = m.text;
+  if (superseded) {
+    baseText = `[SUPERSEDED] ${m.text}`;
+  } else if (m.contradiction) {
+    baseText = `[CONTRADICTED — re-evaluate] ${m.text}`;
+  }
+  return {
+    id: m.id as string,                             // internal/bench only; the tool text never prints it
+    score: m.score as number,
+    text: baseText as string,
+    domain: m.domain as string,                     // clean, used for the KV summary lookup
+    displayDomain: `${m.domain} ${drift}${clusterMark}`,
+    type: m.type as string,
+    activated: (m.activated ?? false) as boolean,
+    timestamp: (m.timestamp ?? null) as number | null,
+    sigma: parseFloat(sig.toFixed(3)),
+  };
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -1438,34 +1503,6 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Sharpen accessed memories, only when the caller asked to reinforce (see opts.reinforce).
   if (opts.reinforce === true && !opts.frozen) { await reinforceAccessed(postDiversity, env, domainSizeMap); }
 
-  // Check memory_relations: mark superseded memories so caller knows they've been replaced
-  const topIds = postDiversity.map(m => m.id);
-  const supersededSet = new Set<string>();
-  if (topIds.length > 0) {
-    const relRows = await env.DB.prepare(
-      `SELECT to_id FROM memory_relations WHERE relation_type = 'supersedes' AND to_id IN (${topIds.map(() => '?').join(',')})`
-    ).bind(...topIds).all<{ to_id: string }>();
-    for (const r of relRows.results ?? []) { supersededSet.add(r.to_id); }
-  }
-
-  return postDiversity.map(m => {
-    const sig = meanSigma(m.sigma);
-    const drift = sig < 0.35 ? '↑' : sig > 0.6 ? '↓' : '→';
-    const cohesion = clusterCohesionMap.get(m.id) ?? 0;
-    const clusterMark = cohesion > 0.08 ? ' ◆' : cohesion > 0.03 ? ' ◇' : '';
-    const baseText = supersededSet.has(m.id)
-      ? `[SUPERSEDED] ${m.text}`
-      : m.contradiction ? `[CONTRADICTED — re-evaluate] ${m.text}` : m.text;
-    return {
-      id: m.id,                                      // internal/bench only — tools.ts text format never prints it
-      score: m.score,
-      text: baseText,
-      domain: m.domain,                              // clean — used for KV summary lookup
-      displayDomain: `${m.domain} ${drift}${clusterMark}`, // markers for display only
-      type: m.type,
-      activated: (m as any).activated ?? false,
-      timestamp: (m as any).timestamp ?? null,
-      sigma: parseFloat(sig.toFixed(3)),
-    };
-  });
+  const supersededSet = await fetchSupersededIds(env, postDiversity.map(m => m.id));
+  return postDiversity.map(m => formatRetrieved(m, supersededSet.has(m.id), clusterCohesionMap.get(m.id) ?? 0));
 }
