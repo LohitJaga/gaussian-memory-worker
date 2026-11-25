@@ -172,11 +172,13 @@ export async function handleJudge(args: any, env: Env, ctx?: ExecutionContext): 
 
     let targetExpired = false, failed = false;
     // Expired candidates are skipped: an expired newer memory must not expire a live one, and
-    // re-expiring an expired one would push its valid_to forward.
+    // re-expiring an expired one would push its valid_to forward. Candidates from another project
+    // are skipped too: the searches above are already scoped, but a queued partner is not, and a
+    // cross-project conflicts_with kept the target tagged [CONTRADICTED] in its own project.
     const candRows = await env.DB.prepare(
       `SELECT id, text, timestamp, project, domain, memory_type FROM memories WHERE id IN (${candidateIds.map(() => '?').join(',')})
-       AND (valid_to IS NULL OR valid_to > ?)`
-    ).bind(...candidateIds, now).all<{ id: string; text: string; timestamp: number; project: string | null; domain: string | null; memory_type: string | null }>();
+       AND (valid_to IS NULL OR valid_to > ?) AND COALESCE(project, 'default') = ?`
+    ).bind(...candidateIds, now, targetProject).all<{ id: string; text: string; timestamp: number; project: string | null; domain: string | null; memory_type: string | null }>();
 
     for (const cand of candRows.results ?? []) {
       // Check if relation already judged. The pair's own pending_judge row is not a verdict: counting it

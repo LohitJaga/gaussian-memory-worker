@@ -109,6 +109,20 @@ describe('memory_judge queue', () => {
     expect(rels('pending_judge')).toHaveLength(0);
   });
 
+  it('never judges a queued partner from another project, and still drains the queue', async () => {
+    mem('golf', 'putting stroke is pendulum', 100, 'golf-coach');
+    mem('mine', 'putting stroke is wristy', 200, 'default');
+    rel('mine', 'golf', 'pending_judge');
+    db.exec(`UPDATE memories SET contradiction_flag = 1 WHERE id = 'mine'`);
+    jev = () => ({ choice: 'conflicts_with', confidence: 0.95 });
+
+    await handleToolCall('memory_judge', {}, env());
+
+    expect(rels('conflicts_with')).toEqual([]);
+    expect(rels('pending_judge')).toHaveLength(0);
+    expect(row('mine').contradiction_flag).toBe(0);
+  });
+
   it('keeps the queue row and stores nothing when no verdict parses', async () => {
     mem('old', 'a', 100);
     mem('new', 'b', 200);
@@ -149,7 +163,7 @@ describe('memory_judge supersede safety', () => {
     expect(row('old').valid_to).toBeNull();
   });
 
-  it('does not expire a memory from another project', async () => {
+  it('does not expire, or even judge, a memory from another project', async () => {
     mem('old', 'early extension not fixed', 100, 'default');
     mem('new', 'early extension fixed', 200, 'golf-coach');
     rel('new', 'old', 'pending_judge');
@@ -157,7 +171,10 @@ describe('memory_judge supersede safety', () => {
 
     await handleToolCall('memory_judge', {}, env());
 
-    expect(rels('possible_supersede')).toHaveLength(1);
+    // Was recorded as possible_supersede, which kept 'old' flagged in its own project.
+    expect(rels('possible_supersede')).toHaveLength(0);
+    expect(rels('supersedes')).toHaveLength(0);
+    expect(rels('pending_judge')).toHaveLength(0);
     expect(row('old').valid_to).toBeNull();
   });
 
