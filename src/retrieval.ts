@@ -448,6 +448,170 @@ export function temporalWindowFor(query: string): number {
   return cue ? (TEMPORAL_DAYS[cue[1].toLowerCase()] ?? -1) : -1;
 }
 
+// Quality gate thresholds: text shorter than this, or with fewer words, is a fragment.
+const MIN_SCORABLE_CHARS = 30;
+const MIN_SCORABLE_SPACES = 3;
+
+/**
+ * Quality gate run before scoring. Bare names, IDs, URLs and fragments get entity-boosted
+ * into top results despite having no semantic value, so they are dropped.
+ * @param text the memory text (null or undefined counts as empty)
+ * @returns true when the text is long enough and has at least 4 words
+ */
+export function isScorableText(text: string | null | undefined): boolean {
+  const t = (text ?? '').trim();
+  if (t.length < MIN_SCORABLE_CHARS) { return false; }
+  if (/^https?:\/\//.test(t)) { return false; }
+  if (/^[a-zA-Z0-9_.-]+$/.test(t)) { return false; }
+  return (t.match(/\s/g) ?? []).length >= MIN_SCORABLE_SPACES;
+}
+
+// Score floor = median of the top-topK scores times this factor.
+const SCORE_FLOOR_FACTOR = 0.88;
+// Query sigma below this is precise (inject up to 3 x topK); above the vague bound, only topK.
+const PRECISE_QUERY_SIGMA = 0.4;
+const VAGUE_QUERY_SIGMA = 0.7;
+
+/**
+ * Threshold-based selection: everything scoring above a floor, not a hard topK, so a query
+ * with lots of relevant memories surfaces more of them. The cap adapts to query vagueness.
+ * @param kept candidates sorted by score, descending
+ * @param topK requested result count; at least this many survive when available
+ * @param querySigma query vagueness in [0.2, 0.8]
+ * @returns the candidates at or above the floor, capped at 1-3 x topK
+ */
+export function selectAboveFloor<T extends { score: number }>(kept: T[], topK: number, querySigma: number): T[] {
+  const topKSlice = kept.slice(0, topK);
+  const floor = topKSlice.length > 0
+    ? topKSlice[Math.floor(topKSlice.length / 2)].score * SCORE_FLOOR_FACTOR
+    : 0;
+  let injectCap = topK * 2;
+  if (querySigma < PRECISE_QUERY_SIGMA) {
+    injectCap = topK * 3;
+  } else if (querySigma > VAGUE_QUERY_SIGMA) {
+    injectCap = topK;
+  }
+  return kept.filter(c => c.score >= floor).slice(0, injectCap);
+}
+
+// Sigma-aware exemption from the diversity cap (bounded 2026-07-17). 0.35 is sharpenSigma's
+// worst-case floor in sparse domains. At most 2 candidates, each within 10% of the top score:
+// unbounded, the low-sigma long tail exempted everything (21 of 21 rows on a vague query).
+const SIGMA_EXEMPT_CEILING = 0.35;
+const SIGMA_EXEMPT_MAX = 2;
+const SIGMA_EXEMPT_SCORE_MARGIN = 0.9;
+
+/**
+ * Picks the confident, competitive candidates the diversity cap must not drop.
+ * @param finalTop scored candidates after the sigma gate
+ * @returns ids of at most SIGMA_EXEMPT_MAX candidates with mean sigma <= SIGMA_EXEMPT_CEILING
+ *   that score within SIGMA_EXEMPT_SCORE_MARGIN of the best one
+ */
+export function pickSigmaExemptIds<T extends { id: string; score: number; sigma: Float32Array }>(finalTop: T[]): Set<string> {
+  const topHitScore = finalTop.reduce((mx, c) => Math.max(mx, c.score), 0);
+  return new Set(
+    finalTop
+      .filter(c => (meanSigma(c.sigma) <= SIGMA_EXEMPT_CEILING) && (c.score >= topHitScore * SIGMA_EXEMPT_SCORE_MARGIN))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, SIGMA_EXEMPT_MAX)
+      .map(c => c.id)
+  );
+}
+
+// Multi-hop spreading activation: hop 1 takes the vector neighbours of the top direct hits,
+// hop 2 the neighbours of hop 1. Each hop multiplies the score by BFS_HOP_DECAY, and links
+// under BFS_MIN_COSINE are ignored.
+const BFS_DEPTH = 2;
+const BFS_SEEDS = 3;
+const BFS_NEIGHBOURS = 3;
+const BFS_HOP_DECAY = 0.6;
+const BFS_MIN_COSINE = 0.65;
+
+/**
+ * Finds associated memories the query didn't match directly, by walking the vector graph out
+ * from the best hits.
+ * @param env worker bindings (Vectorize for neighbours, D1 for rows)
+ * @param seeds the top scored candidates; only those with a vector start a walk
+ * @param seenIds ids already in the candidate set; activated ids are added as they are found
+ * @param project project scope, applied the same way as the main fetch
+ * @param strictProject when true, exclude 'default'-project memories too
+ * @param nowSec current unix time in seconds, for the valid_to check
+ * @returns activated memories (activated: true), best score first
+ */
+async function spreadActivation(
+  env: Env, seeds: { id: string; vector: number[] }[], seenIds: Set<string>,
+  project: string, strictProject: boolean, nowSec: number,
+): Promise<any[]> {
+  const activatedExtras: any[] = [];
+  let frontier = seeds
+    .filter(c => c.vector.length > 0)
+    .map(c => ({ id: c.id, vector: c.vector }));
+
+  for (let hop = 0; (hop < BFS_DEPTH) && (frontier.length > 0); hop++) {
+    const decay = BFS_HOP_DECAY ** (hop + 1);
+    // Only request vectors when there's a next hop to feed; final hop vectors are unused.
+    const needValues = hop < BFS_DEPTH - 1;
+    const neighborQueries = frontier.map(node =>
+      queryVectorizeScoped(env, node.vector, { topK: BFS_NEIGHBOURS, returnValues: needValues, returnMetadata: 'indexed' }, project, strictProject)
+    );
+    const neighborResults = await Promise.all(neighborQueries);
+
+    const newMatches = new Map<string, { score: number; values: number[] }>();
+    for (const result of neighborResults) {
+      for (const m of result.matches ?? []) {
+        // Don't add to seenIds here — process all frontier results first so the
+        // best score across all frontier nodes wins, not whichever fires first.
+        if (!seenIds.has(m.id) && (m.score ?? 0) >= BFS_MIN_COSINE) {
+          const activatedScore = (m.score ?? 0) * decay;
+          // biome-ignore lint/style/noNonNullAssertion: guarded by the !has() short-circuit before the ||
+          if (!newMatches.has(m.id) || newMatches.get(m.id)!.score < activatedScore) {
+            newMatches.set(m.id, { score: activatedScore, values: (m.values as number[]) ?? [] });
+          }
+        }
+      }
+    }
+    // Seal all matched IDs after processing the full hop so cross-frontier best-score wins.
+    for (const id of newMatches.keys()) { seenIds.add(id); }
+
+    if (newMatches.size === 0) { break; }
+
+    const newIds = [...newMatches.keys()];
+    // Mirror the main fetch's project scoping.
+    const { clause: bfsProjectClause, param: bfsProjectParam } = projectScopeClause(project, strictProject);
+    const bfsBinds = bfsProjectParam ? [...newIds, bfsProjectParam, nowSec] : [...newIds, nowSec];
+    const newRows = await env.DB.prepare(
+      `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, access_count, contradiction_flag, timestamp, last_accessed
+       FROM memories WHERE id IN (${newIds.map(() => '?').join(',')}) ${bfsProjectClause} AND (valid_to IS NULL OR valid_to > ?)`
+    ).bind(...bfsBinds).all<{
+      id: string; text: string; domain: string; cluster_id: string | null; memory_type: string;
+      sigma_diagonal: string; access_count: number; contradiction_flag: number; timestamp: number; last_accessed: number;
+    }>();
+
+    frontier = [];
+    for (const row of newRows.results ?? []) {
+      const isFileEdit = /^(Edited:|Worked on .+edited|Ran:)/i.test(row.text);
+      if (isFileEdit) { continue; }
+      // Same quality gate as the primary candidate path, so BFS can't re-surface rejected rows.
+      if (!isScorableText(row.text)) { continue; }
+      const memSigma = safeDeserializeSigma(row.sigma_diagonal);
+      // biome-ignore lint/style/noNonNullAssertion: row.id comes from newIds, which is newMatches.keys()
+      const match = newMatches.get(row.id)!;
+      activatedExtras.push({
+        id: row.id, text: row.text, domain: row.domain, cluster_id: row.cluster_id, type: row.memory_type,
+        timestamp: row.timestamp,
+        sigma: memSigma, primaryScore: match.score, score: match.score,
+        vector: [], contradiction: row.contradiction_flag === 1,
+        freshnessBoost: 0, isFileEdit: false, activated: true,
+      });
+      if (match.values.length > 0) {
+        frontier.push({ id: row.id, vector: match.values });
+      }
+    }
+  }
+  activatedExtras.sort((a, b) => b.score - a.score);
+  return activatedExtras;
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -835,20 +999,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Build candidates — compute raw components first, then normalize within batch
   const NINETY_DAYS = 90 * 24 * 3600;
 
-  // Quality gate: filter out bare strings, URLs, and sub-30-char fragments before scoring.
-  // These get entity-boosted into top results despite having zero semantic value.
-  const qualityRows = (rows.results ?? []).filter(row => {
-    const t = (row.text ?? '').trim();
-    if (t.length < 30) { return false;                        // bare strings, IDs, names
-}
-    if (/^https?:\/\//.test(t)) { return false;              // raw URLs
-}
-    if (/^[a-zA-Z0-9_.-]+$/.test(t)) { return false;         // single token (file/package name)
-}
-    if ((t.match(/\s/g) ?? []).length < 3) { return false;   // fewer than 4 words
-}
-    return true;
-  });
+  const qualityRows = (rows.results ?? []).filter(row => isScorableText(row.text));
 
   // Pass 1: compute raw scores
   const rawCandidates = qualityRows.map(row => {
@@ -1005,81 +1156,9 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     return noSig ? diff : meanSigma(a.sigma) - meanSigma(b.sigma); // lower σ wins ties
   });
 
-  // Multi-hop BFS spreading activation (depth=2).
-  // Hop 1: neighbours of top-3 direct hits. Hop 2: neighbours of hop-1 results.
-  // returnValues: true so each hop's vectors feed the next frontier.
-  // Score decays 0.6× per hop; 0.65 cosine threshold filters weak links.
-  const BFS_DEPTH = 2;
-  const seenIds = new Set(candidates.map(c => c.id));
-  const activatedExtras: typeof scored = [];
-  let frontier = scored.slice(0, 3)
-    .filter(c => c.vector.length > 0)
-    .map(c => ({ id: c.id, vector: c.vector }));
-
-  for (let hop = 0; hop < BFS_DEPTH && frontier.length > 0; hop++) {
-    const decay = 0.6 ** (hop + 1);
-    // Only request vectors when there's a next hop to feed; final hop vectors are unused.
-    const needValues = hop < BFS_DEPTH - 1;
-    const neighborQueries = frontier.map(node =>
-      queryVectorizeScoped(env, node.vector, { topK: 3, returnValues: needValues, returnMetadata: 'indexed' }, project, strictProject)
-    );
-    const neighborResults = await Promise.all(neighborQueries);
-
-    const newMatches = new Map<string, { score: number; values: number[] }>();
-    for (const result of neighborResults) {
-      for (const m of result.matches ?? []) {
-        // Don't add to seenIds here — process all frontier results first so the
-        // best score across all frontier nodes wins, not whichever fires first.
-        if (!seenIds.has(m.id) && (m.score ?? 0) >= 0.65) {
-          const activatedScore = (m.score ?? 0) * decay;
-          // biome-ignore lint/style/noNonNullAssertion: guarded by the !has() short-circuit before the ||
-          if (!newMatches.has(m.id) || newMatches.get(m.id)!.score < activatedScore) {
-            newMatches.set(m.id, { score: activatedScore, values: (m.values as number[]) ?? [] });
-          }
-        }
-      }
-    }
-    // Seal all matched IDs after processing the full hop so cross-frontier best-score wins.
-    for (const id of newMatches.keys()) { seenIds.add(id); }
-
-    if (newMatches.size === 0) { break; }
-
-    const newIds = [...newMatches.keys()];
-    // Mirror the main fetch's project scoping.
-    const { clause: bfsProjectClause, param: bfsProjectParam } = projectScopeClause(project, strictProject);
-    const bfsBinds = bfsProjectParam ? [...newIds, bfsProjectParam, nowSec] : [...newIds, nowSec];
-    const newRows = await env.DB.prepare(
-      `SELECT id, text, domain, cluster_id, memory_type, sigma_diagonal, access_count, contradiction_flag, timestamp, last_accessed
-       FROM memories WHERE id IN (${newIds.map(() => '?').join(',')}) ${bfsProjectClause} AND (valid_to IS NULL OR valid_to > ?)`
-    ).bind(...bfsBinds).all<{
-      id: string; text: string; domain: string; cluster_id: string | null; memory_type: string;
-      sigma_diagonal: string; access_count: number; contradiction_flag: number; timestamp: number; last_accessed: number;
-    }>();
-
-    frontier = [];
-    for (const row of newRows.results ?? []) {
-      const isFileEdit = /^(Edited:|Worked on .+edited|Ran:)/i.test(row.text);
-      if (isFileEdit) { continue; }
-      // Apply the same quality gate as the primary candidate path so BFS can't
-      // re-surface items that were already rejected by quality filtering.
-      const t = (row.text ?? '').trim();
-      if (t.length < 30 || /^https?:\/\//.test(t) || /^[a-zA-Z0-9_.-]+$/.test(t) || (t.match(/\s/g) ?? []).length < 3) { continue; }
-      const memSigma = safeDeserializeSigma(row.sigma_diagonal);
-      // biome-ignore lint/style/noNonNullAssertion: row.id comes from newIds, which is newMatches.keys()
-      const match = newMatches.get(row.id)!;
-      activatedExtras.push({
-        id: row.id, text: row.text, domain: row.domain, cluster_id: row.cluster_id, type: row.memory_type,
-        timestamp: row.timestamp,
-        sigma: memSigma, primaryScore: match.score, score: match.score,
-        vector: [], contradiction: row.contradiction_flag === 1,
-        freshnessBoost: 0, isFileEdit: false, activated: true,
-      } as any);
-      if (match.values.length > 0) {
-        frontier.push({ id: row.id, vector: match.values });
-      }
-    }
-  }
-  activatedExtras.sort((a, b) => b.score - a.score);
+  const activatedExtras: typeof scored = await spreadActivation(
+    env, scored.slice(0, BFS_SEEDS), new Set(candidates.map(c => c.id)), project, strictProject, nowSec,
+  );
 
   // Near-duplicate suppression (MMR-style). The corpus stores the same session summary
   // once per domain; without this they self-reinforce (mutual neighbours + shared entities)
@@ -1174,12 +1253,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Context window is 200k — injecting 15 relevant memories costs nothing vs 5.
   // Floor = median of top-topK scores * 0.88, so we always get at least topK
   // but surface more when the corpus has genuinely relevant content.
-  const topKSlice = kept.slice(0, topK);
-  const floor = topKSlice.length > 0
-    ? topKSlice[Math.floor(topKSlice.length / 2)].score * 0.88
-    : 0;
-  const injectCap = querySigmaVal < 0.4 ? topK * 3 : querySigmaVal > 0.7 ? topK : topK * 2;
-  const top = kept.filter(c => c.score >= floor).slice(0, injectCap); // adaptive cap: precise→3×topK, vague→topK
+  const top = selectAboveFloor(kept, topK, querySigmaVal);
   // lanes (bench switch): the best `lanes` candidates by pure relevance (cosine + BM25, no usage
   // prior) always make the cut, so an old but exact match can't be buried by recency/access.
   if (v.lanes > 0) {
@@ -1270,35 +1344,8 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // query's specificity requirement. Always keep at least 2 results to prevent empty injection.
   const finalTop = noSig ? topDeduped : sigmaGate(topDeduped, querySigmaVal, 2);
 
-  // Sigma-aware exemption (2026-07-13, BOUNDED 2026-07-17): a low-rank member of an
-  // on-topic cluster that has actually earned high confidence via repeated Kalman
-  // reinforcement shouldn't be dropped by the diversity cap just because it ranked 4th —
-  // count-based position is not evidence of correctness. Reuses the guarantee-slot
-  // exemption mechanism instead of inventing a new one. Threshold 0.35 = sharpenSigma's
-  // own worst-case floor (sparse domains, domainSize<5, bottom out at 0.35 — see
-  // sharpenSigma in gaussian.ts).
-  //
-  // Why bounded: the original unbounded form exempted EVERY candidate at or below the
-  // ceiling — and because retrieve() itself sharpens sigma on each access (see the
-  // write-back below), the most-retrieved half of the corpus converges under 0.35
-  // (measured 2026-07-16: 2,406/4,898 memories under 0.3). Traced live: a vague top_k=8
-  // query returned 21 rows with all 21 exempt — the diversity cap pruned nothing,
-  // including 5 session summaries against a nominal cap of 2. So the exemption is now
-  // (a) capped at 2 candidates, matching the guarantee-slot budget — the motivating
-  // case (q38) needed exactly one slot — and (b) gated on scoring within 10% of the
-  // set's top hit, so only a genuinely competitive candidate can bypass the cap, not
-  // the low-sigma long tail that merely cleared the adaptive floor.
-  const SIGMA_EXEMPT_CEILING = 0.35;
-  const SIGMA_EXEMPT_MAX = 2;
-  const SIGMA_EXEMPT_SCORE_MARGIN = 0.9;
-  const topHitScore = finalTop.reduce((mx, c) => Math.max(mx, c.score), 0);
-  const sigmaExemptIds = new Set(
-    finalTop
-      .filter(c => meanSigma(c.sigma) <= SIGMA_EXEMPT_CEILING && c.score >= topHitScore * SIGMA_EXEMPT_SCORE_MARGIN)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, SIGMA_EXEMPT_MAX)
-      .map(c => c.id)
-  );
+  // A confident, competitive candidate may bypass the diversity cap (see pickSigmaExemptIds).
+  const sigmaExemptIds = pickSigmaExemptIds(finalTop);
   const capExemptIds = new Set([...guaranteedInjectedIds, ...sigmaExemptIds]);
 
   // Diversity cap: prevent same type/micro-cluster from flooding results.
