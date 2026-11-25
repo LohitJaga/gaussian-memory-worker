@@ -24,7 +24,11 @@ const store = (payload) => sessionStore({
 
 if (!process.argv.includes('--sweep')) {
   // Usage scoring for the memories `gaussian-retrieve.mjs --codex` injected this turn.
-  await markUsedFromState({ input, stateDir, worker, token });
+  const log = (entry) => {
+    try { fs.appendFileSync(path.join(stateDir, 'usage.log'), `${JSON.stringify({ ts: new Date().toISOString(), ...entry })}
+`); } catch { /* best-effort */ }
+  };
+  await markUsedFromState({ input, stateDir, worker, token, log });
   await store(input);
   process.exit(0);
 }

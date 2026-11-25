@@ -556,26 +556,29 @@ export function lastTurnAssistantText(file, maxBytes = 4 * 1024 * 1024) {
  * removed afterwards so a later Stop can't count the same injection again.
  * Returns the ids sent (for tests), or [] when nothing was sent. Never throws.
  */
-export async function markUsedFromState({ input, stateDir, worker, token, timeoutMs = 5000 }) {
+export async function markUsedFromState({ input, stateDir, worker, token, timeoutMs = 5000, log = () => {} }) {
   let file = '';
   try {
     const data = JSON.parse(input);
-    if (!data.session_id) { return []; }
+    if (!data.session_id) { log({ result: 'no-session' }); return []; }
     file = injectedStatePath(stateDir, data.session_id);
-    if (!fs.existsSync(file)) { return []; }
+    if (!fs.existsSync(file)) { log({ session: data.session_id, result: 'no-state' }); return []; }
     const state = JSON.parse(fs.readFileSync(file, 'utf8'));
     // With a transcript, its last turn is the reply; an empty turn skips scoring rather than falling
     // back to last_assistant_message, which may be an earlier turn's text.
     const reply = data.transcript_path ? lastTurnAssistantText(data.transcript_path)
       : typeof data.last_assistant_message === 'string' ? data.last_assistant_message : '';
-    if (!reply || !Array.isArray(state.items)) { return []; }
+    const base = { session: data.session_id, items: Array.isArray(state.items) ? state.items.length : 0, replyChars: reply.length };
+    if (!reply || !Array.isArray(state.items)) { log({ ...base, result: 'no-reply' }); return []; }
     const prompt = typeof state.prompt === 'string' ? state.prompt : '';
     const ids = [...new Set(state.items.filter(it => it?.id && usedBy(it.text, reply, prompt)).map(it => it.id))].slice(0, 50);
-    if (!ids.length) { return []; }
+    if (!ids.length) { log({ ...base, result: 'none-used' }); return []; }
     const project = state.project && state.project !== 'default' ? { project: state.project } : {};
-    await callToolStatus(worker, token, 'memory_mark_used', { ids, ...project }, timeoutMs, 98);
+    const res = await callToolStatus(worker, token, 'memory_mark_used', { ids, ...project }, timeoutMs, 98);
+    log({ ...base, result: res.ok ? 'marked' : 'call-failed', ids, worker: res.text.slice(0, 80) });
     return ids;
-  } catch {
+  } catch (err) {
+    log({ result: 'error', error: String(err).slice(0, 120) });
     return [];
   } finally {
     if (file) {
