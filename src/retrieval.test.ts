@@ -529,6 +529,18 @@ describe('retrieve reinforcement', () => {
     expect(JSON.parse(must(hot)[1])).toEqual(['fact-1']);
   });
 
+  it('include_ids ends every result line with its full id; default output has none', async () => {
+    const { env } = makeEnv(ROWS);
+    const withIds = await handleToolCall('memory_retrieve', { query: 'Cloudflare D1 memory store', include_ids: true }, env);
+    const lines = withIds.split('\n').filter(l => /^\[\d+\.\d+\] \(/.test(l));
+    expect(lines.length).toBe(2);
+    const ids = lines.map(l => must(l.match(/ ⟨id:([^⟩]+)⟩$/) ?? undefined)[1]);
+    expect(ids.sort()).toEqual(['fact-1', 'sess-1']);
+    expect(lines.find(l => l.includes('⟨id:fact-1⟩'))).toContain('Lohit chose Cloudflare D1');
+    const plain = await handleToolCall('memory_retrieve', { query: 'Cloudflare D1 memory store' }, env);
+    expect(plain).not.toContain('⟨id:');
+  });
+
   it('frozen overrides reinforce', async () => {
     const { env, store } = makeEnv(ROWS);
     const before = snapshot(store);

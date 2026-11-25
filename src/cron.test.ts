@@ -41,16 +41,19 @@ const env = () => ({
 const DAY = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 const sigma = (v: number) => serializeSigma(new Float32Array(8).fill(v));
-const mem = (id: string, text: string, ageDays: number, s = sigma(0.5), type = 'episodic', domain = 'tech') =>
-  db.prepare('INSERT INTO memories (id, text, timestamp, memory_type, domain, sigma_diagonal, access_count) VALUES (?, ?, ?, ?, ?, ?, 0)')
-    .run(id, text, now() - ageDays * DAY, type, domain, s);
+// Rows default to a known usage history (usage_known_since 60 days ago) so decay can see them;
+// pass known = null for a row whose history is unknown.
+const mem = (id: string, text: string, ageDays: number, s = sigma(0.5), type = 'episodic', domain = 'tech', known: number | null = now() - 60 * DAY) =>
+  db.prepare('INSERT INTO memories (id, text, timestamp, memory_type, domain, sigma_diagonal, access_count, usage_known_since) VALUES (?, ?, ?, ?, ?, ?, 0, ?)')
+    .run(id, text, now() - ageDays * DAY, type, domain, s, known);
 const exists = (id: string) => Boolean(db.prepare('SELECT 1 FROM memories WHERE id = ?').get(id));
 const sigmaOf = (id: string) => meanSigma(deserializeSigma((db.prepare('SELECT sigma_diagonal FROM memories WHERE id = ?').get(id) as any).sigma_diagonal));
 
 beforeEach(() => {
   db = new DatabaseSync(':memory:');
   db.exec(`CREATE TABLE memories (id TEXT PRIMARY KEY, text TEXT, timestamp INTEGER, memory_type TEXT, domain TEXT, project TEXT,
-             sigma_diagonal TEXT, access_count INTEGER DEFAULT 0);
+             sigma_diagonal TEXT, access_count INTEGER DEFAULT 0,
+             used_count INTEGER NOT NULL DEFAULT 0, last_used INTEGER, usage_known_since INTEGER);
            CREATE TABLE memories_fts (id TEXT, text TEXT);
            CREATE TABLE memory_relations (from_id TEXT, to_id TEXT);
            CREATE TABLE memory_entities (memory_id TEXT);
@@ -221,5 +224,54 @@ describe('consolidateColdMemories', () => {
     expect(await consolidateColdMemories(env)).toEqual({ archived: 0 });
     expect(prepare).not.toHaveBeenCalled();
     expect(put).not.toHaveBeenCalled();
+  });
+});
+
+describe('decay and cold archive use the usage signal', () => {
+  const setUsage = (id: string, accessCount: number, usedCount: number, lastUsed: number | null = null) =>
+    db.prepare('UPDATE memories SET access_count = ?, used_count = ?, last_used = ? WHERE id = ?').run(accessCount, usedCount, lastUsed, id);
+
+  it('never decays a memory whose usage history is unknown', async () => {
+    mem('unknown', 'Received a 56 on the STAT 513 midterm', 40, sigma(0.5), 'episodic', 'tech', null);
+    mem('known', 'Chose D1 over PlanetScale for zero egress fees', 40, sigma(0.5));
+    const r = await updateDecay(env());
+    expect(r.decayed).toBe(1);
+    expect(sigmaOf('unknown')).toBeCloseTo(0.5, 6);
+    expect(sigmaOf('known')).toBeGreaterThan(0.5);
+  });
+
+  it('stability comes from used_count, not access_count (displays)', async () => {
+    mem('shown', 'Shown 50 times, never used', 10);
+    mem('unseen', 'Never shown, never used', 10);
+    mem('used', 'Used five times, last over a week ago', 10);
+    setUsage('shown', 50, 0);
+    setUsage('used', 0, 5, now() - 10 * DAY);
+    await updateDecay(env());
+    expect(sigmaOf('shown')).toBeCloseTo(sigmaOf('unseen'), 6);
+    expect(sigmaOf('used')).toBeLessThan(sigmaOf('unseen'));
+  });
+
+  it('does not decay a memory used in the last 7 days', async () => {
+    mem('recent', 'Used yesterday', 10);
+    setUsage('recent', 0, 1, now() - DAY);
+    await updateDecay(env());
+    expect(sigmaOf('recent')).toBeCloseTo(0.5, 6);
+  });
+
+  it('archives only never-used rows with 90+ days of known history, ignoring access_count', async () => {
+    const puts: string[] = [];
+    const e = { ...env(), COLD_ARCHIVE: 'on', R2: { put: async (k: string) => { puts.push(k); } } };
+    mem('cold', 'Shown often, never used in 100 days of history', 120, sigma(1.8), 'episodic', 'tech', now() - 100 * DAY);
+    setUsage('cold', 30, 0);
+    mem('unknown', 'Old row with no usage history', 120, sigma(1.8), 'episodic', 'tech', null);
+    mem('short', 'Only 10 days of usage history', 120, sigma(1.8), 'episodic', 'tech', now() - 10 * DAY);
+    mem('sixty', 'Only 60 days of usage history', 120, sigma(1.8), 'episodic', 'tech', now() - 60 * DAY);
+    mem('used', 'Never shown via retrieval but used once', 120, sigma(1.8), 'episodic', 'tech', now() - 100 * DAY);
+    setUsage('used', 0, 1, now() - 95 * DAY);
+    const r = await consolidateColdMemories(e);
+    expect(r).toEqual({ archived: 1 });
+    expect(puts).toEqual(['memories/cold.json']);
+    expect(exists('cold')).toBe(false);
+    for (const id of ['unknown', 'short', 'sixty', 'used']) { expect(exists(id)).toBe(true); }
   });
 });

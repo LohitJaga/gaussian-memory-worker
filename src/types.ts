@@ -11,9 +11,11 @@ export interface Env {
   // the write-time expansions it relies on. Jev bills through prepaid AI Gateway credits, so it is opt-in.
   JEV_RERANK?: string;
   // "on" lets the nightly cron archive cold memories to R2 and delete them from D1.
-  // Off by default: nothing reinforces on use yet, so access_count=0 is not a coldness signal.
+  // Off by default. When on, only rows with a recorded usage history (usage_known_since, set by
+  // memory_mark_used or the backfill) and used_count = 0 for 90+ days of that history qualify. Turning it on needs the user's re-approval
+  // of rule 12 (see consolidateColdMemories).
   COLD_ARCHIVE?: string;
-  // "on" runs the nightly sigma decay. Off by default for the same reason as COLD_ARCHIVE:
-  // without reinforce-on-use, decay only blurs the oldest rows until the sigma gate hides them.
+  // "on" runs the nightly sigma decay. Off by default; when on it only touches rows with a
+  // recorded usage history and uses used_count/last_used, never access_count (which counted displays).
   NIGHTLY_DECAY?: string;
 }

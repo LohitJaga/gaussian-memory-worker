@@ -4,12 +4,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { HOME, loadEnv, readStdin, detectProject, callTool, buildQueries, mergeResults } from './gaussian-lib.mjs';
+import {
+  HOME, loadEnv, readStdin, detectProject, callTool, buildQueries, mergeResults,
+  splitIdToken, stripIdTokens, memoryTextOf, saveInjected, cleanupInjectedState,
+} from './gaussian-lib.mjs';
 
 const input = await readStdin();
 let prompt = '';
 let transcriptPath = '';
-try { const j = JSON.parse(input); prompt = String(j.prompt || ''); transcriptPath = String(j.transcript_path || ''); } catch { /* not JSON */ }
+let sessionId = '';
+try {
+  const j = JSON.parse(input);
+  prompt = String(j.prompt || '');
+  transcriptPath = String(j.transcript_path || '');
+  sessionId = String(j.session_id || '');
+} catch { /* not JSON */ }
 if (!prompt) { process.exit(0); }
 
 // End of the previous assistant reply, so vague prompts ("this", "that thing") resolve against the
@@ -60,7 +69,9 @@ try {
 } catch { /* bootstrap is best-effort */ }
 
 function queryMemory(query, context, top_k = 10, rerank = true) {
-  const args = { query, top_k, project, ...(context ? { context } : {}), ...(rerank ? {} : { rerank: false }) };
+  // include_ids: each line ends with its memory id, used below to record which injected memories the
+  // reply used (reinforce-on-use). The ids are stripped before anything reaches the prompt.
+  const args = { query, top_k, project, include_ids: true, ...(context ? { context } : {}), ...(rerank ? {} : { rerank: false }) };
   // 8 s: the reranked retrieval runs ~3.3 s warm; 5 s lost every result on a cold start. Claude Code
   // sets no hook timeout and Codex allows 15 s, so this stays inside both.
   return callTool(worker, token, 'memory_retrieve', args, 8000);
@@ -105,7 +116,13 @@ merged = merged.filter(l => {
   return true;
 });
 merged = merged.slice(0, 12);
-const mergedText = merged.join('\n');
+const injectedItems = [];
+merged = merged.map(l => {
+  const { line, id } = splitIdToken(l);
+  if (id) { injectedItems.push({ id, text: memoryTextOf(line) }); }
+  return line;
+});
+const mergedText = stripIdTokens(merged.join('\n'));
 
 // Current local time — the model otherwise only gets the date, so it can't reason about
 // time of day or resolve the relative ages on retrieved memories. Injected unconditionally,
@@ -122,6 +139,14 @@ const ctx = mergedText
 process.stdout.write(JSON.stringify({
   hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx },
 }));
+
+// Injected set (and the prompt) for the Stop hook's usage scoring (markUsedFromState), overwritten
+// every prompt. Files older than 24 h belong to sessions that never reached a Stop; drop them.
+if (sessionId) {
+  const stateDir = path.join(HOME, codex ? '.codex' : '.claude', 'gaussian-state');
+  saveInjected(stateDir, sessionId, project, injectedItems, prompt);
+  cleanupInjectedState(stateDir);
+}
 
 // Receipt logging — metadata + 200-char memory snippets for debugging.
 try {

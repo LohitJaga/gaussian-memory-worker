@@ -9,7 +9,7 @@
   "scripts": {
     "test": "vitest run --exclude src/e2e.test.ts --exclude .claude/** --exclude verify/**",
     "test:e2e": "vitest run src/e2e.test.ts",
-    "lint": "biome lint src/ hooks/ bin/",
+    "lint": "biome lint src/ hooks/ bin/ scripts/",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test"
   },

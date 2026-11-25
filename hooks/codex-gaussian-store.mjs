@@ -6,7 +6,7 @@
 // at the next start, from the same per-session offsets, so nothing is sent twice.
 import fs from 'node:fs';
 import path from 'node:path';
-import { HOME, loadEnv, readStdin, sessionStore, parseTranscript, MIN_NEW_CHARS } from './gaussian-lib.mjs';
+import { HOME, loadEnv, readStdin, sessionStore, parseTranscript, markUsedFromState, MIN_NEW_CHARS } from './gaussian-lib.mjs';
 
 const input = await readStdin();
 const { worker, token } = loadEnv();
@@ -23,6 +23,8 @@ const store = (payload) => sessionStore({
 });
 
 if (!process.argv.includes('--sweep')) {
+  // Usage scoring for the memories `gaussian-retrieve.mjs --codex` injected this turn.
+  await markUsedFromState({ input, stateDir, worker, token });
   await store(input);
   process.exit(0);
 }

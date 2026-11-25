@@ -9,6 +9,7 @@ import { decaySigma, deserializeSigma, serializeSigma, meanSigma, SIGMA_MAX } fr
 import { aiText, callAI, SMALL_MODEL } from './ai';
 import { groupSimilarByCosine, DEDUP_COS } from './retrieval';
 import { isJunkFact, META_STARTER_PREFIXES } from './junk';
+import { ensureUsageColumns } from './usage';
 
 // Sigma never grows past this; it was the hard-delete threshold. Retrieval stopped reinforcing by default,
 // so access_count stays 0 for nearly every row and can't mark a memory as unwanted: old memories go
@@ -18,20 +19,28 @@ export const SIGMA_CAP = SIGMA_MAX;
 export const DECAY_CURSOR_KEY = 'cron_decay_cursor';
 const DECAY_BATCH = 500;
 
+// A memory used within this many seconds is not decayed this night.
+export const DECAY_USE_GRACE_S = 7 * 86400;
+
 export async function updateDecay(env: Env): Promise<{ decayed: number }> {
+  await ensureUsageColumns(env);
   // Batch 500 at a time to avoid D1 full-table-scan timeouts. Capped rows are no longer deleted, so a
   // fixed "first 500" query re-selected the same rows every night: a KV rowid cursor pages through the
   // table instead and wraps to 0 at the end.
+  // Only rows with a known usage history are decayed (usage_known_since set by memory_mark_used or the
+  // backfill): an unknown history is not evidence of disuse. Stability comes from real uses
+  // (used_count), not access_count, which counted displays before 2026-11-24.
   const cursor = Number(await env.KV.get(DECAY_CURSOR_KEY)) || 0;
   const rows = await env.DB.prepare(
-    `SELECT rowid AS rid, id, sigma_diagonal, access_count, timestamp FROM memories
-     WHERE sigma_diagonal IS NOT NULL AND rowid > ?
+    `SELECT rowid AS rid, id, sigma_diagonal, used_count, last_used FROM memories
+     WHERE sigma_diagonal IS NOT NULL AND usage_known_since IS NOT NULL AND rowid > ?
      ORDER BY rowid
      LIMIT ?`
-  ).bind(cursor, DECAY_BATCH).all<{ rid: number; id: string; sigma_diagonal: string; access_count: number; timestamp: number }>();
+  ).bind(cursor, DECAY_BATCH).all<{ rid: number; id: string; sigma_diagonal: string; used_count: number; last_used: number | null }>();
   const batch = rows.results ?? [];
   await env.KV.put(DECAY_CURSOR_KEY, String(batch.length < DECAY_BATCH ? 0 : batch[batch.length - 1].rid));
 
+  const graceCutoff = Math.floor(Date.now() / 1000) - DECAY_USE_GRACE_S;
   let decayed = 0;
   const updateStmts: D1PreparedStatement[] = [];
 
@@ -39,7 +48,8 @@ export async function updateDecay(env: Env): Promise<{ decayed: number }> {
     const old = deserializeSigma(row.sigma_diagonal);
     if (meanSigma(old) >= SIGMA_CAP) { continue; // already at the cap: nothing to write
 }
-    const stability = 1 + Math.log((row.access_count ?? 0) + 1);
+    if (row.last_used !== null && row.last_used > graceCutoff) { continue; }
+    const stability = 1 + Math.log((row.used_count ?? 0) + 1);
     const effectiveDelta = 0.02 / stability;
     const sigma = decaySigma(old, effectiveDelta).map(v => Math.min(v, SIGMA_CAP));
     updateStmts.push(
@@ -472,17 +482,27 @@ export async function consolidateColdMemories(env: Env): Promise<{ archived: num
   // anywhere. Bail out before that can happen.
   if (!env.R2) { return { archived: 0 }; }
   if (env.COLD_ARCHIVE !== 'on') { return { archived: 0 }; }
+  await ensureUsageColumns(env);
 
-  const cutoff = Math.floor(Date.now() / 1000) - 30 * 86400; // older than 30 days
+  // Cold = never used (used_count = 0) during at least 90 days of recorded usage history
+  // (usage_known_since), and older than 30 days. Rows with unknown history (NULL) are never
+  // archived; access_count is not used because it counted displays, not uses.
+  // Enabling COLD_ARCHIVE (archive + hard delete) requires the user to re-approve rule 12 first:
+  // the usage signal is new, and a missed use here deletes a memory that was in fact used.
+  const nowS = Math.floor(Date.now() / 1000);
+  const cutoff = nowS - 30 * 86400;
+  const knownCutoff = nowS - 90 * 86400;
   const rows = await env.DB.prepare(`
     SELECT id, text, sigma_diagonal, domain, memory_type, timestamp
     FROM memories
-    WHERE access_count = 0
+    WHERE used_count = 0
+      AND usage_known_since IS NOT NULL
+      AND usage_known_since <= ?
       AND memory_type NOT IN ('session', 'decision')
       AND timestamp < ?
     ORDER BY timestamp ASC
     LIMIT 200
-  `).bind(cutoff).all<{
+  `).bind(knownCutoff, cutoff).all<{
     id: string; text: string; sigma_diagonal: string;
     domain: string; memory_type: string; timestamp: number;
   }>();

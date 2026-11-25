@@ -21,7 +21,7 @@ function safeDeserializeSigma(s: string): Float32Array {
 // not the actual ranking, so a short-TTL KV cache is safe. Without this, retrieve() ran an
 // unconditional `GROUP BY domain` full-table scan on every single call regardless of corpus
 // size — the single most expensive query in the function relative to the value it provides.
-async function getDomainSizeMap(env: Env): Promise<Map<string, number>> {
+export async function getDomainSizeMap(env: Env): Promise<Map<string, number>> {
   const raw = await env.KV.get(DOMAIN_SIZE_CACHE_KEY).catch(() => null);
   if (raw) {
     try { return new Map(Object.entries(JSON.parse(raw) as Record<string, number>)); } catch {}

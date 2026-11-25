@@ -135,8 +135,9 @@ export function mergeResults(r1, ambient = []) {
   // lines are dropped (CLAUDE.md owns identity); score gate 0.70.
   const isResult = (l) => /^\[[0-9]+\.[0-9]+\] \(/.test(l) && !/\(identity[ /]/.test(l) && scoreOf(l) >= 0.70;
   const linesOf = (r) => (r || '').split('\n').filter(isResult).sort((a, b) => scoreOf(b) - scoreOf(a));
-  // Near-dup key: memory text after the confidence marker (● ◑ ○), first 80 chars.
-  const textKey = (l) => { const m = l.match(/[●◑○]\s(.*)/); return m ? m[1].slice(0, 80) : l; };
+  // Near-dup key: memory text after the confidence marker (● ◑ ○), first 80 chars. The id token
+  // (include_ids) is removed first, so two copies of one text still collapse.
+  const textKey = (l) => { const s = splitIdToken(l).line; const m = s.match(/[●◑○]\s(.*)/); return m ? m[1].slice(0, 80) : s; };
   const seen = new Set();
   const take = (l) => { const k = textKey(l); if (seen.has(k)) { return false;  }seen.add(k); return true; };
   const merged = linesOf(r1).filter(take);
@@ -323,4 +324,262 @@ export function parseTranscript(transcriptPath, offset) {
     }
   }
   return out.join(' | ');
+}
+
+// ── Reinforce-on-use (2026-11-24) ─────────────────────────────────────────────
+// The retrieve hook asks memory_retrieve for include_ids, strips the id tokens before injecting,
+// and saves {id, text} per injected memory. The Stop hook scores each one against the assistant's
+// reply (usedBy) and sends the used ids to memory_mark_used. Every step fails silently: a hook
+// must never break the session.
+
+// " ⟨id:<uuid>⟩" at the end of a memory_retrieve line (include_ids=true). Anchored to the end of
+// the line: a memory whose own text contains "⟨id:...⟩" keeps that text and is not mis-attributed.
+const ID_TOKEN = /\s*⟨id:([^⟩\s]+)⟩\s*$/;
+const ID_TOKEN_ALL = /[ \t]*⟨id:[^⟩\s]+⟩[ \t]*$/gm;
+
+/**
+ * Splits a memory_retrieve result line into the line without its id token and the id.
+ * line: one output line. Returns { line, id } with id '' when the line has no token.
+ */
+export function splitIdToken(line) {
+  const m = String(line).match(ID_TOKEN);
+  return { line: m ? String(line).slice(0, m.index) : String(line), id: m ? m[1] : '' };
+}
+
+/** Removes the trailing id token from every line of injected text, so the model never sees memory ids. */
+export function stripIdTokens(text) {
+  return String(text).replace(ID_TOKEN_ALL, '');
+}
+
+// memory_retrieve line prefix: "[score] (domain marks/type)", optional " ~" (activated), optional
+// relative age, optional confidence marker (● ◑ ○; absent when sigma is unknown).
+const RESULT_PREFIX = /^\[[0-9.]+\] \([^)]*\)(?: ~)?(?: \d+(?:m|h|d|w|mo|y) ago)?(?: [●◑○])?\s*/;
+
+/**
+ * The memory's own text from a result line: the line minus its prefix (score, domain/type, age,
+ * confidence marker), its id token, and the [SUPERSEDED] / [CONTRADICTED — re-evaluate] flag
+ * retrieval prepends.
+ */
+export function memoryTextOf(line) {
+  const text = splitIdToken(line).line.replace(RESULT_PREFIX, '');
+  return text.replace(/^\[(SUPERSEDED|CONTRADICTED[^\]]*)\]\s*/, '').trim();
+}
+
+// Words of 4+ letters that carry no topic: English function words plus this corpus's own
+// boilerplate (the user's name, "memory"/"session", months and weekdays from stored timestamps).
+// Without the corpus words nearly every memory would "share" tokens with every reply.
+const USED_STOPWORDS = new Set(('that this with from have were been will would could should about after before '
+  + 'their there they them then than what when where which while into onto over under also just only more most '
+  + 'some such each very like used using uses make made does done doing said says because being other these '
+  + 'those your yours here both between through during without within again still even much many well same '
+  + 'want wants need needs know think good fine look give take time first last next back work worked working '
+  + "sure okay yeah thanks please really thing things lets it's that's don't can't didn't isn't "
+  + 'lohit claude memory memories session sessions context recent decisions decided chose prefers user users '
+  + 'project today yesterday week month year years days ago now new old '
+  // Extractor boilerplate: the verbs stored facts open with ("Planned to ...", "Built ...",
+  // "Identified ...") and filler adverbs. Short facts otherwise passed on these alone.
+  + 'planned plan plans built identified determined adjusted updated changed allocated selected scheduled '
+  + 'switched started finished completed created added discussed mentioned noted asked remaining mostly '
+  + 'monday tuesday wednesday thursday friday saturday sunday january february march april june july august '
+  + 'september october november december').split(/\s+/));
+const WORD = /[\p{L}\p{N}]+(?:['.\-+#][\p{L}\p{N}]+)*/gu;
+const words = (text) => String(text || '').match(WORD) ?? [];
+
+// Relative ages the formatter or the extractor wrote into a memory ("4h ago", "about 2 days ago",
+// "~3 weeks ago"). They say when, not what, and match any reply that mentions a duration.
+const RELATIVE_AGE = /(?:\b(?:about|around|roughly)\s+|~\s*)?\b\d+\s*(?:m|h|d|w|mo|y|mins?|minutes?|hrs?|hours?|days?|weeks?|months?|years?)\s+ago\b/giu;
+export function stripRelativeAges(text) {
+  return String(text || '').replace(RELATIVE_AGE, ' ');
+}
+
+// Numbers and number-like tokens (3, 417, 1:30 -> "1" "30", 2026-10-25, 4.1, v1.0.0, 5pm, 90-minute)
+// recur across unrelated text (times, course numbers, counts), so they never count.
+const NUMBER_LIKE = /^v?\d/i;
+
+// Used thresholds: at least USED_MIN_SHARED distinctive tokens in common that the user's prompt did
+// not contain, AND that is at least USED_MIN_SHARE of the memory's distinctive tokens; or a
+// USED_PHRASE_WORDS-word phrase of the memory copied into the reply and not taken from the prompt.
+export const USED_MIN_SHARED = 3;
+export const USED_MIN_SHARE = 0.3;
+export const USED_PHRASE_WORDS = 6;
+
+/**
+ * The tokens that identify a memory's content: lowercased words of 4+ characters that are not
+ * stopwords and not number-like, after relative ages ("4 hours ago") are removed.
+ */
+export function distinctiveTokens(text) {
+  const out = new Set();
+  for (const w of words(stripRelativeAges(text))) {
+    const lower = w.toLowerCase();
+    if (lower.length >= 4 && !NUMBER_LIKE.test(lower) && !USED_STOPWORDS.has(lower)) { out.add(lower); }
+  }
+  return out;
+}
+
+/**
+ * Whether a reply used a memory. Either: the reply shares >= USED_MIN_SHARED of the memory's
+ * distinctive tokens that are not also in the user's prompt, and those are >= USED_MIN_SHARE of
+ * the memory's distinctive tokens; or the reply contains a USED_PHRASE_WORDS-word phrase of the
+ * memory verbatim (case and punctuation ignored) that the prompt does not contain. A word the user
+ * typed shows up in the reply whether or not the memory helped, so it is no evidence of use.
+ * memoryText: the stored memory text. replyText: the assistant's reply for the turn.
+ * promptText: the user's prompt for the turn ('' when unknown).
+ */
+export function usedBy(memoryText, replyText, promptText = '') {
+  const mem = distinctiveTokens(memoryText);
+  const replyWords = words(replyText).map(w => w.toLowerCase());
+  if (!mem.size || !replyWords.length) { return false; }
+  const replySet = new Set(replyWords);
+  const promptWords = words(promptText).map(w => w.toLowerCase());
+  const promptSet = new Set(promptWords);
+  let shared = 0;
+  for (const t of mem) {
+    if (replySet.has(t) && !promptSet.has(t)) { shared++; }
+  }
+  if (shared >= USED_MIN_SHARED && shared / mem.size >= USED_MIN_SHARE) { return true; }
+  const memWords = words(stripRelativeAges(memoryText)).map(w => w.toLowerCase());
+  if (memWords.length < USED_PHRASE_WORDS) { return false; }
+  const replyJoined = ` ${replyWords.join(' ')} `;
+  const promptJoined = ` ${promptWords.join(' ')} `;
+  for (let i = 0; i + USED_PHRASE_WORDS <= memWords.length; i++) {
+    const run = memWords.slice(i, i + USED_PHRASE_WORDS);
+    // A run of numbers and function words ("5 1 2 and 1 4") is no evidence either.
+    if (!run.some(w => mem.has(w))) { continue; }
+    const phrase = ` ${run.join(' ')} `;
+    if (replyJoined.includes(phrase) && !promptJoined.includes(phrase)) { return true; }
+  }
+  return false;
+}
+
+/** Path of the per-session injected-memory file; the session id is sanitized for the file system. */
+export function injectedStatePath(stateDir, sessionId) {
+  return path.join(stateDir, `injected_${String(sessionId).replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+}
+
+// Prompt text kept in the state file for usedBy (words the user typed are no evidence of use).
+const STATE_PROMPT_CHARS = 20000;
+
+/**
+ * Saves the memories injected for this prompt (overwrites the previous prompt's file), with the
+ * prompt text so the Stop hook can ignore words the reply took from the prompt. With no items the
+ * file is removed, so an older prompt's set is never scored against a newer reply.
+ * Returns true when written. Errors are swallowed.
+ */
+export function saveInjected(stateDir, sessionId, project, items, prompt = '') {
+  try {
+    const file = injectedStatePath(stateDir, sessionId);
+    if (!items.length) {
+      fs.rmSync(file, { force: true });
+      return false;
+    }
+    fs.mkdirSync(stateDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ session_id: sessionId, ts: Date.now(), project, prompt: String(prompt).slice(0, STATE_PROMPT_CHARS), items }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes injected_*.json state files older than maxAgeMs (a session that ended without a Stop
+ * leaves its file behind). Best-effort: errors are swallowed. Returns the number removed.
+ */
+export function cleanupInjectedState(stateDir, maxAgeMs = 24 * 3600 * 1000, now = Date.now()) {
+  let removed = 0;
+  try {
+    for (const f of fs.readdirSync(stateDir)) {
+      if (!/^injected_.*\.json$/.test(f)) { continue; }
+      try {
+        const file = path.join(stateDir, f);
+        if (now - fs.statSync(file).mtimeMs > maxAgeMs) {
+          fs.rmSync(file, { force: true });
+          removed++;
+        }
+      } catch { /* raced with another hook */ }
+    }
+  } catch { /* no state dir yet */ }
+  return removed;
+}
+
+// A real typed prompt starts a turn; tool results, meta records, sub-agent records and background
+// task notifications (user-role records Claude Code writes when a background task finishes) do not.
+export function isPromptRecord(o) {
+  if (o?.type === 'user' && !o.isMeta && !o.isSidechain) {
+    const c = o.message?.content;
+    const text = typeof c === 'string' ? c
+      : Array.isArray(c) ? c.filter(b => b?.type === 'text').map(b => b.text || '').join('\n') : '';
+    if (text.trimStart().startsWith('<task-notification>')) { return false; }
+    if (typeof c === 'string') { return c.trim().length > 0; }
+    return Array.isArray(c) && c.some(b => b?.type === 'text') && !c.some(b => b?.type === 'tool_result');
+  }
+  return o?.type === 'response_item' && o.payload?.type === 'message' && o.payload?.role === 'user';
+}
+
+export function assistantText(o) {
+  const blocks = o?.type === 'assistant' && !o.isSidechain ? o.message?.content
+    : o?.type === 'response_item' && o.payload?.role === 'assistant' ? o.payload.content : null;
+  if (!Array.isArray(blocks)) { return ''; }
+  return blocks.filter(b => b?.type === 'text' || b?.type === 'output_text').map(b => b.text || '').join('\n').trim();
+}
+
+/**
+ * All assistant text since the last typed prompt (the reply for the turn that just ended), read
+ * from the transcript's last maxBytes. Handles Claude Code and Codex rollout lines. '' on error.
+ */
+export function lastTurnAssistantText(file, maxBytes = 4 * 1024 * 1024) {
+  try {
+    const size = fs.statSync(file).size;
+    const len = Math.min(size, maxBytes);
+    const buf = Buffer.alloc(len);
+    const fd = fs.openSync(file, 'r');
+    try { fs.readSync(fd, buf, 0, len, size - len); } finally { fs.closeSync(fd); }
+    let parts = [];
+    for (const line of buf.toString('utf8').split('\n')) {
+      let o;
+      try { o = JSON.parse(line); } catch { continue; }
+      if (isPromptRecord(o)) {
+        parts = [];
+        continue;
+      }
+      const t = assistantText(o);
+      if (t) { parts.push(t); }
+    }
+    return parts.join('\n');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Stop-hook step: scores the memories injected for this session's last prompt against the reply
+ * and calls memory_mark_used with the used ids (deduplicated, at most 50). The state file is
+ * removed afterwards so a later Stop can't count the same injection again.
+ * Returns the ids sent (for tests), or [] when nothing was sent. Never throws.
+ */
+export async function markUsedFromState({ input, stateDir, worker, token, timeoutMs = 5000 }) {
+  let file = '';
+  try {
+    const data = JSON.parse(input);
+    if (!data.session_id) { return []; }
+    file = injectedStatePath(stateDir, data.session_id);
+    if (!fs.existsSync(file)) { return []; }
+    const state = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // With a transcript, its last turn is the reply; an empty turn skips scoring rather than falling
+    // back to last_assistant_message, which may be an earlier turn's text.
+    const reply = data.transcript_path ? lastTurnAssistantText(data.transcript_path)
+      : typeof data.last_assistant_message === 'string' ? data.last_assistant_message : '';
+    if (!reply || !Array.isArray(state.items)) { return []; }
+    const prompt = typeof state.prompt === 'string' ? state.prompt : '';
+    const ids = [...new Set(state.items.filter(it => it?.id && usedBy(it.text, reply, prompt)).map(it => it.id))].slice(0, 50);
+    if (!ids.length) { return []; }
+    const project = state.project && state.project !== 'default' ? { project: state.project } : {};
+    await callToolStatus(worker, token, 'memory_mark_used', { ids, ...project }, timeoutMs, 98);
+    return ids;
+  } catch {
+    return [];
+  } finally {
+    if (file) {
+      try { fs.rmSync(file, { force: true }); } catch { /* already gone */ }
+    }
+  }
 }

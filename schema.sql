@@ -22,7 +22,14 @@ CREATE TABLE IF NOT EXISTS memories (
   topic_key TEXT,
   revision_count INTEGER DEFAULT 0,
   valid_from INTEGER,
-  valid_to INTEGER
+  valid_to INTEGER,
+  -- Usage signal (memory_mark_used, src/usage.ts): how often the assistant actually used a memory,
+  -- not how often it was shown. usage_known_since NULL = usage history unknown, so decay and cold
+  -- archive skip the row. Added via ensureUsageColumns() / sql/manual/0001_usage_columns.sql for
+  -- existing deployments.
+  used_count INTEGER NOT NULL DEFAULT 0,
+  last_used INTEGER,
+  usage_known_since INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_memories_domain ON memories(domain);

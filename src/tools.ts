@@ -9,6 +9,7 @@ import { updateDecay, cleanupSingletons, findDuplicateClusters, SIGMA_CAP } from
 import { deserializeSigma, meanSigma } from './gaussian';
 import { aiText, callAI, SMALL_MODEL, QuotaExceededError, QUOTA_COOLDOWN_KV_KEY } from './ai';
 import { isJunkFact, stripRelativeAge } from './junk';
+import { markUsed, MARK_USED_MAX } from './usage';
 
 // Rows drained from pending_ingest per nightly cron run (last step in index.ts's scheduled()).
 // Deliberately capped and tunable in one place: quota resets fresh at 00:00 UTC but cron runs at
@@ -93,8 +94,21 @@ export const TOOLS = [
         context: { type: 'string', description: 'Optional: the end of the previous assistant turn, so vague references ("this", "that thing") resolve against the conversation.' },
         rerank: { type: 'boolean', default: true, description: 'Set false to skip the model rerank stage (faster, cheaper, slightly less precise ordering).' },
         reinforce: { type: 'boolean', default: false, description: 'Set true only when the returned memories were actually used: sharpens their confidence (sigma), bumps access_count/last_accessed and adds them to the hot tier. Default false: retrieval is read-only, so injected or merely displayed results do not reinforce themselves. Session summaries are never reinforced.' },
+        include_ids: { type: 'boolean', default: false, description: 'End each result line with its full memory id as " ⟨id:<uuid>⟩", so the caller can later pass the ids it used to memory_mark_used. The retrieve hook strips these tokens before injecting the lines.' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'memory_mark_used',
+    description: 'Record that memories were actually used in a reply (not merely shown). For each id: used_count + 1, last_used = now, and a gentle sigma sharpen. It does not change last_accessed, access_count or the hot tier, so a wrongly marked memory is not made to look recent. Session summaries are never marked. Idempotent per 10 minutes: an id already marked in the last 600 s is skipped, so a retried hook counts once. Ids come from memory_retrieve with include_ids=true. Unknown ids are reported, not errors.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ids: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'Full memory ids (UUIDs), at most 50. Duplicates count once.' },
+        project: { type: 'string', description: 'Only mark memories in this project or the default project (the set memory_retrieve blends for a project query).' },
+      },
+      required: ['ids'],
     },
   },
   {
@@ -797,7 +811,8 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       const fmt = (r: any) => {
         const dd = (r as any).displayDomain ?? r.domain;
         const conf = r.sigma !== undefined ? (r.sigma < 0.3 ? '●' : r.sigma < 0.5 ? '◑' : '○') : '';
-        return `[${r.score.toFixed(2)}] (${dd}/${r.type})${r.activated ? ' ~' : ''}${relAge(r.timestamp)} ${conf} ${r.text}`;
+        const idToken = args.include_ids === true ? ` ⟨id:${r.id}⟩` : '';
+        return `[${r.score.toFixed(2)}] (${dd}/${r.type})${r.activated ? ' ~' : ''}${relAge(r.timestamp)} ${conf} ${r.text}${idToken}`;
       };
 
       // If summaries exist: group output by domain with summary header
@@ -839,6 +854,20 @@ export async function handleToolCall(name: string, args: any, env: Env, ctx?: Ex
       }
 
       return preamble + results.map(fmt).join('\n');
+    }
+
+    case 'memory_mark_used': {
+      if (!Array.isArray(args.ids)) { return 'ERROR: memory_mark_used needs ids as an array of memory id strings.'; }
+      if (args.ids.length > MARK_USED_MAX) { return `ERROR: memory_mark_used takes at most ${MARK_USED_MAX} ids (got ${args.ids.length}).`; }
+      const project = typeof args.project === 'string' && args.project ? args.project : undefined;
+      const r = await markUsed(env, args.ids as string[], project);
+      const skipped = [
+        r.recent.length ? `${r.recent.length} already marked in the last 10 min` : '',
+        r.session.length ? `${r.session.length} session` : '',
+        r.notFound.length ? `${r.notFound.length} not found` : '',
+        r.otherProject.length ? `${r.otherProject.length} other project` : '',
+      ].filter(Boolean);
+      return `MARKED ${r.marked.length}${skipped.length ? ` (skipped: ${skipped.join(', ')})` : ''}`;
     }
 
     case 'memory_list': {

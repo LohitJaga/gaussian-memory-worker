@@ -21,3 +21,5 @@ bench/locomo/
 BENCHMARKING.md
 TODO.md
 TODO.md.local
+# Backfill dry-run output: contains real memory text.
+scripts/out/
