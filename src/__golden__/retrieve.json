@@ -423,6 +423,170 @@
    "sigma": 0.5
   }
  ],
+ "jev=false what did I work on this week": [
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.320881,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.038765,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 0.870331,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 0.869135,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 0.771359,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict what did I work on this week": [
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.320881,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.038765,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false sigma decay changes last month": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.493562,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 0.763333,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 0.670117,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict sigma decay changes last month": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.502414,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000021",
+   "score": 1.317357,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false UAV merge key from Bayer yesterday": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.362232,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.040832,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 0.94943,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 0.927953,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.872397,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict UAV merge key from Bayer yesterday": [
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "score": 1.602218,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 0.892285,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
  "jev=false domain-filter": [
   {
    "id": "00000000-0000-4000-8000-000000000009",
@@ -1692,6 +1856,474 @@
   {
    "id": "00000000-0000-4000-8000-000000000041",
    "score": 1.40628,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true what did I work on this week": [
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.320881,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.307672,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.294463,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.281254,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.268046,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.254837,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.241628,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.228419,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.21521,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.202002,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict what did I work on this week": [
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.320881,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.307672,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.294463,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.281254,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.268046,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.254837,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.241628,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.228419,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.21521,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true sigma decay changes last month": [
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.493562,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.478627,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.463691,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.448756,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.43382,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.418884,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.403949,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.389013,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.374077,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.359142,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict sigma decay changes last month": [
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.502414,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.48739,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.472366,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.457342,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.442317,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.427293,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.412269,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.397245,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.382221,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true UAV merge key from Bayer yesterday": [
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.362232,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.34861,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.334988,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.321365,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.307743,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.294121,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.280498,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.266876,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.253254,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.239631,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict UAV merge key from Bayer yesterday": [
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.602218,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.586196,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.570174,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.554152,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.538129,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.522107,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.506085,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.490063,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.474041,
    "domain": "general",
    "type": "procedural",
    "activated": false,

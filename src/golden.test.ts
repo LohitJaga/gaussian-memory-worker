@@ -157,6 +157,9 @@ const QUERIES = [
   'git commit rules',
   'Jev reranker cost',
   'probability exam topics',
+  'what did I work on this week',
+  'sigma decay changes last month',
+  'UAV merge key from Bayer yesterday',
 ];
 
 async function seed(env: any) {

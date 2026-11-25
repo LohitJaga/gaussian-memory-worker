@@ -612,6 +612,145 @@ async function spreadActivation(
   return activatedExtras;
 }
 
+// Temporal cue window, in days: it starts TEMPORAL_WINDOW_PAD_DAYS before the cue's reach.
+const TEMPORAL_WINDOW_PAD_DAYS = 2;
+const SECONDS_PER_DAY = 86400;
+const TEMPORAL_CANDIDATE_LIMIT = 20;
+const TEMPORAL_SESSION_LIMIT = 10;
+
+/**
+ * Pulls memories stored inside a query's time window ("yesterday", "this week") straight
+ * from D1. Cosine search misses these when the text doesn't embed near the query.
+ * @param env worker bindings
+ * @param windowDays days back the cue covers (from temporalWindowFor), >= 0
+ * @param nowSec current unix time in seconds
+ * @param project project scope
+ * @param strictProject when true, exclude 'default'-project memories too
+ * @returns distinct ids: up to TEMPORAL_CANDIDATE_LIMIT of any type plus up to
+ *   TEMPORAL_SESSION_LIMIT session summaries, newest first. A failed query contributes none.
+ */
+async function fetchTemporalIds(
+  env: Env, windowDays: number, nowSec: number, project: string, strictProject: boolean,
+): Promise<string[]> {
+  const windowStart = nowSec - (windowDays + TEMPORAL_WINDOW_PAD_DAYS) * SECONDS_PER_DAY;
+  const windowEnd = nowSec - Math.max(0, windowDays - 1) * SECONDS_PER_DAY;
+  const { clause, param } = projectScopeClause(project, strictProject);
+  const binds: any[] = [windowStart, windowEnd, ...(param ? [param] : [])];
+  // Two passes: general candidates, plus session summaries for the guarantee slots.
+  const [rows, sessionRows] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id FROM memories WHERE timestamp BETWEEN ? AND ? ${clause} ORDER BY timestamp DESC LIMIT ${TEMPORAL_CANDIDATE_LIMIT}`
+    ).bind(...binds).all<{ id: string }>().catch(() => ({ results: [] })),
+    env.DB.prepare(
+      `SELECT id FROM memories WHERE timestamp BETWEEN ? AND ? AND memory_type = 'session' ${clause} ORDER BY timestamp DESC LIMIT ${TEMPORAL_SESSION_LIMIT}`
+    ).bind(...binds).all<{ id: string }>().catch(() => ({ results: [] })),
+  ]);
+  return [...new Set([
+    ...(rows.results ?? []).map(r => r.id),
+    ...(sessionRows.results ?? []).map(r => r.id),
+  ])];
+}
+
+// Entity boosts (Mem0-style). Graph: +0.1 per shared entity, capped at 0.2. Vector: each
+// entity's boost is split across its matches (0.5 / matches, capped at 0.25), so an entity
+// that matches everything boosts each match only a little.
+const GRAPH_BOOST_PER_ENTITY = 0.1;
+const GRAPH_BOOST_MAX = 0.2;
+const ENTITY_VECTOR_TOPK = 10;
+const ENTITY_VECTOR_BOOST_TOTAL = 0.5;
+const ENTITY_VECTOR_BOOST_MAX = 0.25;
+
+/**
+ * Score boosts for memories linked to the query's named entities, from two sources: the
+ * entity graph (memory_entities) and one vector search per entity.
+ * @param env worker bindings
+ * @param entityTokens entities from extractEntityTokens (may be empty)
+ * @param entDistinct bench switch: count distinct canonical names instead of links
+ * @param project project scope for the vector search
+ * @param strictProject when true, exclude 'default'-project memories too
+ * @returns memory id -> additive boost (empty when there are no entities)
+ */
+async function computeEntityBoosts(
+  env: Env, entityTokens: string[], entDistinct: boolean, project: string, strictProject: boolean,
+): Promise<Map<string, number>> {
+  const entityBoostMap = new Map<string, number>();
+  if (entityTokens.length === 0) { return entityBoostMap; }
+
+  // 1-hop entity graph traversal: entity_nodes by name, then their linked memories.
+  const entityNamePlaceholders = entityTokens.map(() => '?').join(',');
+  const graphRows = await env.DB.prepare(
+    `SELECT me.memory_id, ${entDistinct ? 'COUNT(DISTINCT en.canonical_name)' : 'COUNT(*)'} as shared_entities
+     FROM entity_nodes en
+     JOIN memory_entities me ON en.id = me.entity_id
+     WHERE en.canonical_name IN (${entityNamePlaceholders})
+     GROUP BY me.memory_id`
+  ).bind(...entityTokens).all<{ memory_id: string; shared_entities: number }>().catch(() => ({ results: [] }));
+  for (const r of (graphRows.results ?? [])) {
+    const graphBoost = Math.min(GRAPH_BOOST_MAX, GRAPH_BOOST_PER_ENTITY * r.shared_entities);
+    entityBoostMap.set(r.memory_id, (entityBoostMap.get(r.memory_id) ?? 0) + graphBoost);
+  }
+
+  const entityVecs = await batchEmbed(entityTokens, env);
+  const entityResults = await Promise.all(entityVecs.map(ev =>
+    queryVectorizeScoped(env, Array.from(ev), { topK: ENTITY_VECTOR_TOPK, returnValues: false, returnMetadata: 'none' }, project, strictProject)
+  ));
+  for (const er of entityResults) {
+    const matches = er.matches ?? [];
+    const boost = Math.min(ENTITY_VECTOR_BOOST_MAX, ENTITY_VECTOR_BOOST_TOTAL / Math.max(1, matches.length));
+    for (const m of matches) {
+      entityBoostMap.set(m.id, (entityBoostMap.get(m.id) ?? 0) + boost);
+    }
+  }
+  return entityBoostMap;
+}
+
+// Cohesion bonus: 0.03 per weighted co-member, capped at 0.10. It used to be 0.04 per member
+// capped at 0.18, which rewarded tight clusters of near-duplicate session summaries. MMR
+// handles duplicates, so cohesion stays a mild signal.
+const COHESION_PER_MEMBER = 0.03;
+const COHESION_MAX = 0.10;
+
+/**
+ * Rewards candidates that share entities with other candidates in the same retrieval (a
+ * coherent belief cluster) over isolated matching facts. Rarer entities weigh more.
+ * @param env worker bindings
+ * @param allIds every candidate id in this retrieval
+ * @returns memory id -> bonus in (0, COHESION_MAX]; ids that share no entity are absent
+ */
+async function computeClusterCohesion(env: Env, allIds: string[]): Promise<Map<string, number>> {
+  const clusterCohesionMap = new Map<string, number>();
+  if (allIds.length === 0) { return clusterCohesionMap; }
+  const entChunks = await Promise.all(chunk(allIds, D1_ID_CHUNK).map(ids => env.DB.prepare(
+    `SELECT memory_id, entity_id FROM memory_entities WHERE memory_id IN (${ids.map(() => '?').join(',')})`
+  ).bind(...ids).all<{ memory_id: string; entity_id: string }>().catch(() => ({ results: [] as { memory_id: string; entity_id: string }[] }))));
+  const entRows = entChunks.flatMap(r => r.results ?? []);
+
+  // Bidirectional maps: entity -> members, memory -> entities.
+  const entityToMembers = new Map<string, Set<string>>();
+  const memToEntities = new Map<string, Set<string>>();
+  for (const r of entRows) {
+    if (!entityToMembers.has(r.entity_id)) { entityToMembers.set(r.entity_id, new Set()); }
+    entityToMembers.get(r.entity_id)?.add(r.memory_id);
+    if (!memToEntities.has(r.memory_id)) { memToEntities.set(r.memory_id, new Set()); }
+    memToEntities.get(r.memory_id)?.add(r.entity_id);
+  }
+
+  // For each memory, count the OTHER candidates sharing its entities, weighting rare ones more.
+  for (const id of allIds) {
+    const myEntities = memToEntities.get(id) ?? new Set<string>();
+    let clusterSize = 0;
+    for (const eid of myEntities) {
+      const members = entityToMembers.get(eid) ?? new Set<string>();
+      const weight = 1 / Math.log2(Math.max(2, members.size));
+      clusterSize += (members.size - 1) * weight;
+    }
+    if (clusterSize > 0) {
+      clusterCohesionMap.set(id, Math.min(COHESION_MAX, COHESION_PER_MEMBER * clusterSize));
+    }
+  }
+  return clusterCohesionMap;
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -853,30 +992,14 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   // Cosine search misses temporal matches if the text doesn't embed close to the query.
   // "yesterday" should surface session summaries even without semantic overlap.
   const nowSecEarly = Math.floor(Date.now() / 1000);
-  let temporalOnlyIds: string[] = [];   // IDs not in vector/FTS pool — need to be force-added
-  let allTemporalIds = new Set<string>(); // ALL IDs in the window — for guarantee logic
-  if (temporalWindowDays >= 0) {
-    const windowStart = nowSecEarly - (temporalWindowDays + 2) * 86400;
-    const windowEnd = nowSecEarly - Math.max(0, temporalWindowDays - 1) * 86400;
-    const { clause: tProjectClause, param: tProjectParam } = projectScopeClause(project, strictProject);
-    const tBinds: any[] = [windowStart, windowEnd, ...(tProjectParam ? [tProjectParam] : [])];
-    // Two passes: general candidates (LIMIT 20) + session-only (no LIMIT) for guarantee
-    const [tRows, tSessionRows] = await Promise.all([
-      env.DB.prepare(
-        `SELECT id FROM memories WHERE timestamp BETWEEN ? AND ? ${tProjectClause} ORDER BY timestamp DESC LIMIT 20`
-      ).bind(...tBinds).all<{ id: string }>().catch(() => ({ results: [] })),
-      env.DB.prepare(
-        `SELECT id FROM memories WHERE timestamp BETWEEN ? AND ? AND memory_type = 'session' ${tProjectClause} ORDER BY timestamp DESC LIMIT 10`
-      ).bind(...tBinds).all<{ id: string }>().catch(() => ({ results: [] })),
-    ]);
-    const allTempIds = [...new Set([
-      ...(tRows.results ?? []).map(r => r.id),
-      ...(tSessionRows.results ?? []).map(r => r.id),
-    ])];
-    allTemporalIds = new Set(allTempIds);
-    const mergedSet = new Set(mergedIds);
-    temporalOnlyIds = allTempIds.filter(id => !mergedSet.has(id));
-  }
+  const allTempIds = temporalWindowDays >= 0
+    ? await fetchTemporalIds(env, temporalWindowDays, nowSecEarly, project, strictProject)
+    : [];
+  // Every id in the window feeds the guarantee logic; only those the vector/FTS pool missed
+  // need to be force-added.
+  const allTemporalIds = new Set(allTempIds);
+  const mergedIdSet = new Set(mergedIds);
+  const temporalOnlyIds = allTempIds.filter(id => !mergedIdSet.has(id));
 
   // Hot tier — inject recently stored/accessed memory IDs into candidate pool
   const hotIds = v.hotTier ? await hotTierGet(env) : [];
@@ -885,40 +1008,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
 
   if (!results.matches.length && !ftsOnlyIds.length && !hotOnlyIds.length && !temporalOnlyIds.length) { return []; }
 
-  // Entity boost — Mem0-style: embed each entity, query Vectorize, boost memories that appear
-  // Attenuated by spread (more entity hits = lower individual boost, same as Mem0)
-  const entityBoostMap = new Map<string, number>();
-
-  // 1-hop entity graph traversal: lookup entity_nodes by name, pull connected memory IDs
-  if (entityTokens.length > 0) {
-    const entityNamePlaceholders = entityTokens.map(() => '?').join(',');
-    const graphRows = await env.DB.prepare(
-      `SELECT me.memory_id, ${v.entDistinct ? 'COUNT(DISTINCT en.canonical_name)' : 'COUNT(*)'} as shared_entities
-       FROM entity_nodes en
-       JOIN memory_entities me ON en.id = me.entity_id
-       WHERE en.canonical_name IN (${entityNamePlaceholders})
-       GROUP BY me.memory_id`
-    ).bind(...entityTokens).all<{ memory_id: string; shared_entities: number }>().catch(() => ({ results: [] }));
-    for (const r of (graphRows.results ?? [])) {
-      const graphBoost = Math.min(0.2, 0.1 * r.shared_entities);
-      entityBoostMap.set(r.memory_id, (entityBoostMap.get(r.memory_id) ?? 0) + graphBoost);
-    }
-  }
-
-  if (entityTokens.length > 0) {
-    const entityVecs = await batchEmbed(entityTokens, env);
-    const entityQueries = entityVecs.map(ev =>
-      queryVectorizeScoped(env, Array.from(ev), { topK: 10, returnValues: false, returnMetadata: 'none' }, project, strictProject)
-    );
-    const entityResults = await Promise.all(entityQueries);
-    for (const er of entityResults) {
-      const matches = er.matches ?? [];
-      const boost = Math.min(0.25, 0.5 / Math.max(1, matches.length)); // attenuate by spread
-      for (const m of matches) {
-        entityBoostMap.set(m.id, (entityBoostMap.get(m.id) ?? 0) + boost);
-      }
-    }
-  }
+  const entityBoostMap = await computeEntityBoosts(env, entityTokens, v.entDistinct, project, strictProject);
 
   // Merge IDs for D1 fetch — hot tier first, then temporal candidates, then vector/fts,
   // (cluster-routing removed 2026-07-09 — clusterRoutedIds is always [] now, see above).
@@ -957,44 +1047,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   }
   const vectorMap = new Map(results.matches.map(m => [m.id, m.values as number[] ?? []]));
 
-  // Cluster cohesion: batch-fetch entity links for all candidates in one D1 query.
-  // Memories that co-occur in the same retrieval set and share entities form a belief cluster.
-  // Cluster bonus rewards coherent knowledge clusters over isolated matching facts.
-  const clusterCohesionMap = new Map<string, number>(); // memory_id → cohesion bonus
-  if (allIds.length > 0) {
-    const entChunks = await Promise.all(chunk(allIds, D1_ID_CHUNK).map(ids => env.DB.prepare(
-      `SELECT memory_id, entity_id FROM memory_entities WHERE memory_id IN (${ids.map(() => '?').join(',')})`
-    ).bind(...ids).all<{ memory_id: string; entity_id: string }>().catch(() => ({ results: [] as { memory_id: string; entity_id: string }[] }))));
-    const entRows = { results: entChunks.flatMap(r => r.results ?? []) };
-
-    // Build bidirectional maps: entity→members, memory→entities
-    const entityToMembers = new Map<string, Set<string>>();
-    const memToEntities = new Map<string, Set<string>>();
-    for (const r of entRows.results ?? []) {
-      if (!entityToMembers.has(r.entity_id)) { entityToMembers.set(r.entity_id, new Set()); }
-      entityToMembers.get(r.entity_id)?.add(r.memory_id);
-      if (!memToEntities.has(r.memory_id)) { memToEntities.set(r.memory_id, new Set()); }
-      memToEntities.get(r.memory_id)?.add(r.entity_id);
-    }
-
-    // For each memory: count how many OTHER candidates in this retrieval share its entities
-    for (const id of allIds) {
-      const myEntities = memToEntities.get(id) ?? new Set<string>();
-      let clusterSize = 0;
-      for (const eid of myEntities) {
-        const members = entityToMembers.get(eid) ?? new Set<string>();
-        // Weight rare entities more — common entity (large cluster) = weaker signal
-        const weight = 1 / Math.log2(Math.max(2, members.size));
-        clusterSize += (members.size - 1) * weight;
-      }
-      if (clusterSize > 0) {
-        // Capped lower (was 0.18 / 0.04·size): a tight cluster of near-duplicate session
-        // summaries shares all entities and was being *rewarded* for it — the opposite of
-        // what we want. MMR suppression handles the dups; cohesion stays a mild signal.
-        clusterCohesionMap.set(id, Math.min(0.10, 0.03 * clusterSize));
-      }
-    }
-  }
+  const clusterCohesionMap = await computeClusterCohesion(env, allIds);
 
   // Build candidates — compute raw components first, then normalize within batch
   const NINETY_DAYS = 90 * 24 * 3600;
