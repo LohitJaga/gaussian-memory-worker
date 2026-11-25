@@ -1053,6 +1053,119 @@ export function pickMissedInjected<T extends { id: string; text: string; score: 
     .map(w => w.c);
 }
 
+// Time-cue boost: peaks at the cue's target day and falls to 0 over a 2-day window.
+const TEMPORAL_BOOST_MAX = 0.35;
+const TEMPORAL_BOOST_WINDOW_S = 2 * SECONDS_PER_DAY;
+
+/**
+ * Score boost for a memory stored near the day a time cue points at ("yesterday" peaks 24h ago).
+ * @param timestamp memory store time, unix seconds
+ * @param nowSec current unix time in seconds
+ * @param windowDays days back the cue points (from temporalWindowFor); -1 means no cue
+ * @returns boost in [0, TEMPORAL_BOOST_MAX]
+ */
+export function temporalBoostFor(timestamp: number, nowSec: number, windowDays: number): number {
+  if (windowDays < 0) { return 0; }
+  const dist = Math.abs(timestamp - (nowSec - windowDays * SECONDS_PER_DAY));
+  return dist <= TEMPORAL_BOOST_WINDOW_S ? TEMPORAL_BOOST_MAX * (1 - dist / TEMPORAL_BOOST_WINDOW_S) : 0;
+}
+
+// Density-bias dampener (2026-07-27): long session blobs match many queries by sheer size.
+// No penalty up to 500 chars, log-scaled after, capped at 15%. Harmless across 3 deploys; the
+// multihop gain it seemed to give did not reproduce, so it's kept as a guard, not a proven fix.
+const SESSION_PENALTY_FREE_CHARS = 500;
+const SESSION_PENALTY_PER_DOUBLING = 0.04;
+const SESSION_PENALTY_MAX = 0.15;
+
+/**
+ * Size penalty for session summaries (other memory types are never penalized).
+ * @param memoryType the memory's type
+ * @param length its text length in characters
+ * @returns penalty fraction in [0, SESSION_PENALTY_MAX], applied as (1 - penalty)
+ */
+export function sessionLengthPenaltyFor(memoryType: string, length: number): number {
+  if ((memoryType !== 'session') || (length <= SESSION_PENALTY_FREE_CHARS)) { return 0; }
+  return Math.min(SESSION_PENALTY_MAX, SESSION_PENALTY_PER_DOUBLING * Math.log2(length / SESSION_PENALTY_FREE_CHARS));
+}
+
+// Freshness: +0.10 at store time, fading to 0 over 48h. Halved from 0.20 because recency is
+// already in the base score and the hot tier; the old value let fresh sessions run away.
+const FRESHNESS_BOOST_MAX = 0.10;
+const FRESHNESS_WINDOW_S = 48 * 3600;
+
+/**
+ * Short-lived boost for just-stored memories.
+ * @param ageSeconds seconds since the memory was stored
+ * @returns boost in [0, FRESHNESS_BOOST_MAX]
+ */
+export function freshnessBoostFor(ageSeconds: number): number {
+  return Math.min(FRESHNESS_BOOST_MAX, Math.max(0, FRESHNESS_BOOST_MAX * (1 - ageSeconds / FRESHNESS_WINDOW_S)));
+}
+
+// Spreading activation weights.
+const NEIGHBOUR_WEIGHT = 0.4;
+const NO_SIGMA_WEIGHT = 0.5;
+const CONTRADICTION_FACTOR = 0.3;
+const DOMAIN_MATCH_BOOST = 0.05;
+// Session boost scales with cosine, so off-topic sessions get ~0. It was a flat +0.20 that
+// buried procedural facts under recent summaries; only time-cue or vague queries lift it.
+const SESSION_BOOST_RELEVANT = 0.10;
+const SESSION_BOOST_DEFAULT = 0.04;
+// "Edited: foo.ts" notes have short generic embeddings that match almost anything.
+const FILE_EDIT_FACTOR = 0.55;
+
+/**
+ * Final activation score for one candidate: its primary score plus how close it sits to the
+ * top hits (weighted by its own confidence, cut for contested memories), plus small boosts.
+ * @param c the candidate (primary score, vector, sigma, flags)
+ * @param anchors the top primary hits that have vectors
+ * @param opts noSigma: bench switch, confidence ignored; domain: requested domain filter or
+ *   null; sessionRelevant: true for time-cue or vague queries
+ * @returns the activation score used for ranking
+ */
+export function activationScore(
+  c: { id: string; primaryScore: number; vector: number[]; sigma: Float32Array; contradiction: boolean;
+    domain: string; type: string; normCosine: number; freshnessBoost: number; isFileEdit: boolean },
+  anchors: { id: string; vector: number[] }[],
+  opts: { noSigma: boolean; domain: string | null; sessionRelevant: boolean },
+): number {
+  let neighborScore = 0;
+  if ((anchors.length > 0) && (c.vector.length > 0)) {
+    const sims = anchors.filter(a => a.id !== c.id).map(a => dotProduct(a.vector, c.vector));
+    if (sims.length) { neighborScore = sims.reduce((sum, x) => sum + x, 0) / sims.length; }
+  }
+  // Sharp (low sigma) memories radiate stronger activation.
+  const sigmaWeight = opts.noSigma ? NO_SIGMA_WEIGHT : Math.max(0, 1 - meanSigma(c.sigma));
+  const contradictionFactor = c.contradiction ? CONTRADICTION_FACTOR : 1.0;
+  const domainBoost = (opts.domain && (c.domain === opts.domain)) ? DOMAIN_MATCH_BOOST : 0;
+  const sessionBoost = c.type === 'session'
+    ? (opts.sessionRelevant ? SESSION_BOOST_RELEVANT : SESSION_BOOST_DEFAULT) * c.normCosine
+    : 0;
+  const fileEditPenalty = c.isFileEdit ? FILE_EDIT_FACTOR : 1.0;
+  return (c.primaryScore
+    + NEIGHBOUR_WEIGHT * neighborScore * sigmaWeight * contradictionFactor
+    + domainBoost
+    + sessionBoost
+    + c.freshnessBoost) * fileEditPenalty;
+}
+
+// Scores closer than this count as a tie, broken by confidence.
+const SIGMA_TIE_BAND = 0.05;
+
+/**
+ * Sorts best first, IN PLACE. Within SIGMA_TIE_BAND the sharper memory (lower sigma, more
+ * reinforced) wins, which makes sigma matter without ever filtering anything out.
+ * @param scored candidates with score and sigma
+ * @param noSigma bench switch: plain score order
+ */
+export function sortWithSigmaTiebreak<T extends { score: number; sigma: Float32Array }>(scored: T[], noSigma: boolean): void {
+  scored.sort((a, b) => {
+    const diff = b.score - a.score;
+    if (Math.abs(diff) > SIGMA_TIE_BAND) { return diff; }
+    return noSigma ? diff : meanSigma(a.sigma) - meanSigma(b.sigma);
+  });
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -1370,13 +1483,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     const cohesionBonus = normCosine[i] >= 0.4 ? (clusterCohesionMap.get(row.id) ?? 0) : 0;
     // Temporal boost — memories whose timestamp falls within the cue window score higher.
     // "yesterday" → peak at 24h ago, falls off over a 2-day window (max +0.35).
-    let temporalBoost = 0;
-    if (temporalWindowDays >= 0) {
-      const targetSec = nowSec - temporalWindowDays * 86400;
-      const windowSec = 2 * 86400;
-      const dist = Math.abs((row.timestamp ?? 0) - targetSec);
-      if (dist <= windowSec) { temporalBoost = 0.35 * (1 - dist / windowSec); }
-    }
+    const temporalBoost = temporalBoostFor(row.timestamp ?? 0, nowSec, temporalWindowDays);
     // Bhattacharyya distribution overlap: measures how well query and memory uncertainty match.
     const currentSigma = meanSigma(memSigma);
     const bhattScore = distributionalScore(normCosine[i], querySigmaVal, currentSigma);
@@ -1402,9 +1509,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
     // fix. Widening to all memory_types was tried and reverted (measured regression: canceled
     // out on long-but-correct gold answers too). Log-scaled and bounded: 0 penalty up to 500
     // chars, capped at -15% past ~16,000.
-    const sessionLengthPenalty = row.memory_type === 'session' && row.text.length > 500
-      ? Math.min(0.15, 0.04 * Math.log2(row.text.length / 500))
-      : 0;
+    const sessionLengthPenalty = sessionLengthPenaltyFor(row.memory_type, row.text.length);
     const primaryScore = baseScore * lowInfoPenalty(row.text) * (1 - sessionLengthPenalty) * (v.noBhatt || noSig ? 1 : Math.min(v.bhatt[3], Math.max(v.bhatt[2], bhattMultiplier)));
     if (opts.trace || v.lanes > 0) { featRows.push({
       id: row.id.slice(0, 8), cos: normCosine[i], rc: rawCandidates[i].syntheticCos === null ? rawCandidates[i].cosineSim : -1,
@@ -1424,10 +1529,7 @@ Write the one-sentence note the assistant probably saved earlier that this messa
       normCosine: normCosine[i],
       vector: vectorMap.get(row.id) ?? [],
       contradiction: row.contradiction_flag === 1,
-      // Decaying freshness: max boost (+0.10) at store time, fades to 0 over 48h.
-      // Halved from +0.20 — recency is already counted in baseScore (0.22) and via the
-      // hot tier, so the old value triple-counted recency and let fresh sessions run away.
-      freshnessBoost: Math.min(0.10, Math.max(0, 0.10 * (1 - ageSeconds / (48 * 3600)))),
+      freshnessBoost: freshnessBoostFor(ageSeconds),
       isFileEdit: /^(Edited:|Worked on .+edited|Ran:)/i.test(row.text),
     };
   });
@@ -1436,58 +1538,10 @@ Write the one-sentence note the assistant probably saved earlier that this messa
   const sorted = [...candidates].sort((a, b) => b.primaryScore - a.primaryScore);
   const anchors = sorted.slice(0, 3).filter(c => c.vector.length > 0);
 
-  // Spreading activation: each candidate scores by proximity to anchors
-  const scored = candidates.map(c => {
-    // Neighborhood signal: how close is this memory to the activation anchors?
-    let neighborScore = 0;
-    if (anchors.length > 0 && c.vector.length > 0) {
-      const sims = anchors
-        .filter(a => a.id !== c.id)
-        .map(a => dotProduct(a.vector, c.vector));
-      if (sims.length) { neighborScore = sims.reduce((s, v) => s + v, 0) / sims.length; }
-    }
-
-    // Sigma weight: sharp memories (low sigma) radiate stronger activation
-    const sigmaWeight = noSig ? 0.5 : Math.max(0, 1 - meanSigma(c.sigma));
-
-    // Contradiction penalty: contested memories are less trustworthy
-    const contradictionFactor = c.contradiction ? 0.3 : 1.0;
-
-    // Domain alignment boost
-    const domainBoost = (domain && c.domain === domain) ? 0.05 : 0;
-
-    // Session boost — relevance-scaled. Was a flat +0.20 on every session, which structurally
-    // buried procedural/preference facts under recent session summaries on every query. Now
-    // scaled by cosine (off-topic sessions get ~0) and only meaningfully lifted for temporal
-    // or vague ("what were we working on") queries where sessions are the right target.
-    const sessionRelevant = temporalWindowDays >= 0 || querySigmaVal > 0.6;
-    const sessionBoost = c.type === 'session'
-      ? (sessionRelevant ? 0.10 : 0.04) * c.normCosine
-      : 0;
-
-    const recencyBoost = c.freshnessBoost;
-
-    // File-edit penalty: "Edited: foo.ts" memories have short generic embeddings
-    // that falsely match almost any query — suppress unless no better candidates
-    const fileEditPenalty = c.isFileEdit ? 0.55 : 1.0;
-
-    const activation = (c.primaryScore
-      + 0.4 * neighborScore * sigmaWeight * contradictionFactor
-      + domainBoost
-      + sessionBoost
-      + recencyBoost) * fileEditPenalty;
-
-    return { ...c, score: activation };
-  });
-
-  // σ tiebreaker: when two memories score within 0.05 of each other,
-  // prefer the sharper one (lower σ = more reinforced, higher confidence).
-  // This makes σ load-bearing without filtering — can't return empty results.
-  scored.sort((a, b) => {
-    const diff = b.score - a.score;
-    if (Math.abs(diff) > 0.05) { return diff; }
-    return noSig ? diff : meanSigma(a.sigma) - meanSigma(b.sigma); // lower σ wins ties
-  });
+  const scored = candidates.map(c => ({ ...c, score: activationScore(c, anchors, {
+    noSigma: noSig, domain, sessionRelevant: (temporalWindowDays >= 0) || (querySigmaVal > 0.6),
+  }) }));
+  sortWithSigmaTiebreak(scored, noSig);
 
   const activatedExtras: typeof scored = await spreadActivation(
     env, scored.slice(0, BFS_SEEDS), new Set(candidates.map(c => c.id)), project, strictProject, nowSec,
