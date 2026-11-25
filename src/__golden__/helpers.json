@@ -1,0 +1,126 @@
+{
+ "isLowSignalText": [
+  true,
+  true,
+  false,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false
+ ],
+ "buildKeywordQuery": [
+  "",
+  "\"what\" OR \"thnk\"",
+  "\"responses\" OR \"prefers\" OR \"concise\" OR \"without\" OR \"emojis\"",
+  "\"thing\"",
+  "\"overloaded\" OR \"worker\" OR \"issues\" OR \"errors\"",
+  "\"overloaded\" OR \"batching\" OR \"errors\" OR \"writes\" OR \"fixed\"",
+  "\"classification\" OR \"longer\" OR \"using\"",
+  "\"classification\" OR \"using\"",
+  "\"resolved\" OR \"fixed\" OR \"later\"",
+  "\"quotes\" OR \"spaces\" OR \"naïve\" OR \"smart\" OR \"café\""
+ ],
+ "normalizeForExactMatch": [
+  "yea idk",
+  "hm what do u thnk about this",
+  "prefers concise responses without emojis",
+  "ok so we did the thing",
+  "the worker still has issues with d1 overloaded errors",
+  "fixed the d1 overloaded errors by batching writes",
+  "no longer using glm for classification",
+  "using glm for classification",
+  "not fixed yet but resolved later",
+  "café naïve smart quotes and spaces"
+ ],
+ "deriveAnchorName": [
+  "concise",
+  "thing",
+  "worker",
+  "overloaded",
+  "longer",
+  "classification",
+  "resolved",
+  "smart"
+ ],
+ "isContradiction": [
+  true,
+  true,
+  false,
+  false,
+  false
+ ],
+ "resolveSupersedeDirection": [
+  {
+   "fromId": "a",
+   "toId": "b",
+   "olderId": "b",
+   "newerId": "a"
+  },
+  {
+   "fromId": "b",
+   "toId": "a",
+   "olderId": "a",
+   "newerId": "b"
+  }
+ ],
+ "shouldExpireOnSupersede": [
+  true,
+  false,
+  false,
+  false
+ ],
+ "bestAnchor": [
+  {
+   "name": "gaussian",
+   "sim": 0.9
+  },
+  {
+   "name": "gaussian",
+   "sim": 0
+  },
+  {
+   "name": "school",
+   "sim": 0.7
+  }
+ ],
+ "singletonRemapTarget": [
+  "gaussian",
+  "general",
+  "general"
+ ],
+ "resolveLlmDomainChoice": [
+  {
+   "domain": "fallback",
+   "mintNew": false,
+   "confident": false
+  },
+  {
+   "domain": "general",
+   "mintNew": false,
+   "confident": false
+  },
+  {
+   "domain": "gaussian",
+   "mintNew": false,
+   "confident": true
+  },
+  {
+   "domain": "fallback",
+   "mintNew": false,
+   "confident": false
+  },
+  {
+   "domain": "brand-new",
+   "mintNew": true,
+   "confident": true
+  },
+  {
+   "domain": "fallback",
+   "mintNew": false,
+   "confident": false
+  }
+ ]
+}

@@ -379,6 +379,75 @@ export function lowInfoPenalty(text: string): number {
   return meta / content.length > LOW_INFO_META_SHARE ? LOW_INFO_FACTOR : 1;
 }
 
+// Capitalized tokens, @cf/ model ids and CW-style SKU codes count as entities.
+const CAP_PATTERN = /\b([A-Z][a-zA-Z0-9._-]{2,}|@cf\/[^\s]+|CW[0-9]+[A-Z]?)\b/g;
+// Same, but keeps apostrophe names ("L'Oreal") whole and needs a non-word boundary before.
+const ENTITY_PATTERN = /(^|[^A-Za-z0-9'])([A-Z][a-zA-Z0-9._'-]{2,}|@cf\/[^\s]+|CW[0-9]+[A-Z]?)(?![A-Za-z0-9])/g;
+const MAX_ENTITY_TOKENS = 3;
+
+/**
+ * Pulls up to MAX_ENTITY_TOKENS named things out of a query, for entity graph lookups and
+ * for the query-sigma estimate.
+ * @param query the raw user query
+ * @param entityFix true (production): a capitalized sentence-initial word ("What", "Why") is
+ *   not an entity unless it is all caps, and a trailing 's is dropped. false: the older plain
+ *   capitalized-word pattern, kept for bench A/B runs.
+ * @returns distinct entity strings in query order
+ */
+export function extractEntityTokens(query: string, entityFix: boolean): string[] {
+  if (!entityFix) {
+    return [...new Set(query.match(CAP_PATTERN) ?? [])].slice(0, MAX_ENTITY_TOKENS);
+  }
+  const matches = [...query.matchAll(ENTITY_PATTERN)].filter((m) => {
+    const atSentenceStart = query.slice(0, m.index! + m[1].length).trim() === '';
+    return !(atSentenceStart && (m[2] !== m[2].toUpperCase()));
+  });
+  return [...new Set(matches.map(m => m[2].replace(/'s$/, '')))].slice(0, MAX_ENTITY_TOKENS);
+}
+
+// Query sigma bounds and weights. Longer queries are vaguer; named entities make a query more
+// precise. Length alone scored short casual queries ("that db thing again") as precise, which
+// is the vague case sigma-widening exists for (bench/gold/retrieval_gold.vague.json, 2026-07-08).
+const QUERY_SIGMA_MIN = 0.2;
+const QUERY_SIGMA_MAX = 0.8;
+const QUERY_SIGMA_BASE = 0.3;
+const QUERY_LENGTH_SIGMA_WEIGHT = 0.5;
+const QUERY_LENGTH_FULL_CHARS = 300;
+const ENTITY_SIGMA_STEP = -0.1;
+const NO_ENTITY_SIGMA_ADJ = 0.05;
+
+/**
+ * Heuristic query vagueness, used as the query's sigma when no bench override is set.
+ * @param query the raw user query
+ * @param entityCount number of entity tokens found in it
+ * @returns sigma in [QUERY_SIGMA_MIN, QUERY_SIGMA_MAX]; higher means vaguer
+ */
+export function estimateQuerySigma(query: string, entityCount: number): number {
+  const lengthSigma = QUERY_LENGTH_SIGMA_WEIGHT * Math.min(query.length / QUERY_LENGTH_FULL_CHARS, 1.0);
+  const specificityAdj = entityCount > 0 ? ENTITY_SIGMA_STEP * Math.min(entityCount, 2) : NO_ENTITY_SIGMA_ADJ;
+  return Math.max(QUERY_SIGMA_MIN, Math.min(QUERY_SIGMA_MAX, QUERY_SIGMA_BASE + lengthSigma + specificityAdj));
+}
+
+// Time words in a query and how many days back they reach (0 = today only).
+const TEMPORAL_DAYS: Record<string, number> = {
+  'today': 0, 'this session': 0, 'just now': 0,
+  'yesterday': 1,
+  'this week': 5, 'last week': 12,
+  'this month': 25, 'last month': 55,
+  'recently': 2,
+};
+const TEMPORAL_CUE = /\b(today|this session|just now|yesterday|this week|last week|this month|last month|recently)\b/i;
+
+/**
+ * Reads a time cue ("yesterday", "this week") from a query, for the timestamp-window boost.
+ * @param query the raw user query
+ * @returns days back the cue covers, or -1 when the query has no time cue
+ */
+export function temporalWindowFor(query: string): number {
+  const cue = query.match(TEMPORAL_CUE);
+  return cue ? (TEMPORAL_DAYS[cue[1].toLowerCase()] ?? -1) : -1;
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -409,38 +478,9 @@ export async function retrieve(
   const searchQuery = query;
   const qvec = await embed(searchQuery, env);
 
-  // Extract capitalized entity tokens from the query for entity graph traversal.
-  const capPattern = /\b([A-Z][a-zA-Z0-9._-]{2,}|@cf\/[^\s]+|CW[0-9]+[A-Z]?)\b/g;
-  // entityFix (default on, switchable for bench A/B): a capitalized sentence-initial word ("What", "Why") is not an
-  // entity unless it's all-caps, and apostrophe names ("L'Oreal") stay whole instead of "Oreal".
-  const entityPattern = /(^|[^A-Za-z0-9'])([A-Z][a-zA-Z0-9._'-]{2,}|@cf\/[^\s]+|CW[0-9]+[A-Z]?)(?![A-Za-z0-9])/g;
-  const entityTokens = v.entityFix
-    ? [...new Set([...query.matchAll(entityPattern)]
-        .filter(m => !(query.slice(0, m.index! + m[1].length).trim() === '' && m[2] !== m[2].toUpperCase()))
-        .map(m => m[2].replace(/'s$/, '')))].slice(0, 3)
-    : [...new Set(query.match(capPattern) ?? [])].slice(0, 3);
-
-  // Infer query sigma: length alone was a bad proxy for vagueness — a short casual
-  // query ("that db thing again") scored as PRECISE under pure length, when it's
-  // actually the vague case the sigma-widening mechanism exists for. Blend in a
-  // specificity signal from the entity tokens above: named/capitalized terms present
-  // → more precise (lower σ); none → more vague (higher σ), independent of length.
-  // Confirmed via bench/gold/retrieval_gold.vague.json (2026-07-08): recall was tied
-  // with a naive baseline on short casual queries, consistent with this never firing.
-  const lengthSigma = 0.5 * Math.min(query.length / 300, 1.0);
-  const specificityAdj = entityTokens.length > 0 ? -0.1 * Math.min(entityTokens.length, 2) : 0.05;
-  let querySigmaVal = v.qSigma > 0 ? v.qSigma : Math.max(0.2, Math.min(0.8, 0.3 + lengthSigma + specificityAdj));
-
-  // Temporal cue parsing — "yesterday", "this week" etc. → timestamp window boost at score time.
-  const temporalDaysMap: Record<string, number> = {
-    'today': 0, 'this session': 0, 'just now': 0,
-    'yesterday': 1,
-    'this week': 5, 'last week': 12,
-    'this month': 25, 'last month': 55,
-    'recently': 2,
-  };
-  const temporalCueMatch = query.match(/\b(today|this session|just now|yesterday|this week|last week|this month|last month|recently)\b/i);
-  const temporalWindowDays = temporalCueMatch ? (temporalDaysMap[temporalCueMatch[1].toLowerCase()] ?? -1) : -1;
+  const entityTokens = extractEntityTokens(query, v.entityFix);
+  let querySigmaVal = v.qSigma > 0 ? v.qSigma : estimateQuerySigma(query, entityTokens.length);
+  const temporalWindowDays = temporalWindowFor(query);
 
   // Domain sizes — used to set adaptive sigma floor in sharpenSigma.
   // Large domains (>=15) use floor=0.15; small (<5) use floor=0.35 to prevent premature certainty.

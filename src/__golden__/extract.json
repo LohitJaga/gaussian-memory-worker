@@ -1,0 +1,89 @@
+{
+ "out": "Extracted 5 facts, stored 4.",
+ "extractionUser": [
+  "<session_log>Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cos 0.852 | Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads</session_log>",
+  "<memory_text>Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852</memory_text>",
+  "<memory_text>Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads</memory_text>",
+  "<memory_text>Prefers concise responses without emojis in every reply</memory_text>",
+  "<memory_text>Session 2026-10-01: Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852 | Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads | Prefers concise responses without emojis in every reply</memory_text>"
+ ],
+ "mem": [
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "text": "Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852",
+   "domain": "general",
+   "memory_type": "episodic",
+   "project": "gaussian"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "text": "Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads",
+   "domain": "general",
+   "memory_type": "episodic",
+   "project": "gaussian"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000008",
+   "text": "Prefers concise responses without emojis in every reply",
+   "domain": "general",
+   "memory_type": "procedural",
+   "project": "gaussian"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "text": "Session 2026-10-01: Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852 | Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads | Prefers concise responses without emojis in every reply",
+   "domain": "general",
+   "memory_type": "session",
+   "project": "gaussian"
+  }
+ ],
+ "calls": [
+  {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "input": {
+    "sys": "Extract facts from this session log for long-term memory. To",
+    "user": "<session_log>Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cos 0.852 | Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads</session_log>"
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 3
+   }
+  },
+  {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "input": {
+    "sys": "You classify one memory into a semantic domain.\nNo existing ",
+    "user": "<memory_text>Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852</memory_text>"
+   }
+  },
+  {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "input": {
+    "sys": "You classify one memory into a semantic domain.\nNo existing ",
+    "user": "<memory_text>Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads</memory_text>"
+   }
+  },
+  {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "input": {
+    "sys": "You classify one memory into a semantic domain.\nNo existing ",
+    "user": "<memory_text>Prefers concise responses without emojis in every reply</memory_text>"
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "input": {
+    "sys": "You classify one memory into a semantic domain.\nNo existing ",
+    "user": "<memory_text>Session 2026-10-01: Switched retrieval dedupCos from 0.85 to 0.90 because distinct facts folded at cosine 0.852 | Chose Cloudflare D1 over PlanetScale because of zero egress fees and edge-native reads | Prefers concise responses without emojis in every reply</memory_text>"
+   }
+  }
+ ]
+}

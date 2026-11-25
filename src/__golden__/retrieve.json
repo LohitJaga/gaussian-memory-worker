@@ -1,0 +1,1784 @@
+{
+ "jev=false what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.266837,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.206482,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 1.28561,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.20888,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 0.718776,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 0.610279,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.544771,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.492548,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "score": 0.829381,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.268585,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 0.947362,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "score": 1.479766,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 0.79618,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 0.784848,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000021",
+   "score": 0.726837,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false response style preferences": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.245555,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.081717,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 0.734516,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict response style preferences": [
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 1.271716,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.083512,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false sigma decay": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.485851,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 0.652265,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 0.475828,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 0.460778,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 0.453935,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict sigma decay": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.490994,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 0.701203,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false git commit rules": [
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.284371,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.965269,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 0.892547,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict git commit rules": [
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.284371,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.965269,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 0.892547,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false Jev reranker cost": [
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.561406,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 0.655736,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.65056,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict Jev reranker cost": [
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 1.561406,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "score": 0.655736,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "score": 0.65056,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false probability exam topics": [
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.528565,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 0.67745,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 0.408625,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 0.375089,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false strict probability exam topics": [
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 1.528565,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "score": 0.67745,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false domain-filter": [
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "score": 1.535851,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "score": 0.702265,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "score": 0.525828,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "score": 0.510778,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "score": 0.503935,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "score": 0.462945,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=false empty": [],
+ "jev=true what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.279693,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.266223,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.252752,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.239282,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.225811,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict what embedding model do we use": [
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.347046,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.333575,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.320105,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.306634,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.293164,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.279693,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.266223,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.252752,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.239282,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.456233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.44167,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.427108,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.412546,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.397983,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.383421,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.368859,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.354296,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.339734,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.325172,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict how does rank fusion work in retrieval": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.492548,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.477623,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.462697,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.447772,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.432846,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.417921,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.239826,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.227428,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.21503,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.202631,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.190233,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.177835,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.165437,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.153038,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.14064,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.128242,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict uav merge key": [
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.479766,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.464968,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.45017,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.435373,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.420575,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.405777,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.39098,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.376182,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.361384,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true response style preferences": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.245555,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.2331,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.220644,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.208189,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.195733,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.183278,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.170822,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.158367,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.145911,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.133455,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict response style preferences": [
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.271716,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.258999,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.246282,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.233564,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.220847,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.20813,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.195413,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.182696,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.169979,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true sigma decay": [
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.485851,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.470993,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.456134,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.441276,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.426417,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.411559,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.3967,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.381842,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.366983,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.352125,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict sigma decay": [
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.490994,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.476084,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.461174,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.446264,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.431354,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.416445,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.401535,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.386625,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.371715,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true git commit rules": [
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.284371,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.271527,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.258684,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.24584,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.232996,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.220152,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.207309,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.194465,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.181621,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.168778,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict git commit rules": [
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.284371,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.271527,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.258684,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.24584,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.232996,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000031",
+   "score": 1.220152,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.207309,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.194465,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.181621,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true Jev reranker cost": [
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.561406,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.545792,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.530178,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.514564,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.49895,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.483336,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.467722,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.452108,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.436494,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.42088,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict Jev reranker cost": [
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.561406,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.545792,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.530178,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.514564,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.49895,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.483336,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.467722,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.452108,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.436494,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true probability exam topics": [
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.528565,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.513279,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.497994,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.482708,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.467422,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.452137,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.436851,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.421565,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.40628,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.390994,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true strict probability exam topics": [
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.528565,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.513279,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.497994,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.482708,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.467422,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.452137,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.436851,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000045",
+   "score": 1.421565,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.40628,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true domain-filter": [
+  {
+   "id": "00000000-0000-4000-8000-000000000033",
+   "score": 1.535851,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000037",
+   "score": 1.520493,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000029",
+   "score": 1.505134,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000027",
+   "score": 1.489776,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000035",
+   "score": 1.474417,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000039",
+   "score": 1.459059,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000043",
+   "score": 1.4437,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000041",
+   "score": 1.428342,
+   "domain": "general",
+   "type": "procedural",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000025",
+   "score": 1.412983,
+   "domain": "general",
+   "type": "episodic",
+   "activated": false,
+   "sigma": 0.5
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000047",
+   "score": 1.397625,
+   "domain": "general",
+   "type": "semantic",
+   "activated": false,
+   "sigma": 0.5
+  }
+ ],
+ "jev=true empty": []
+}

@@ -1,0 +1,533 @@
+{
+ "stored": [
+  "SPAWNED: 'Switched the embedding model from GLM to bge-base-en-v1.5 be' in domain='general' (id=00000000)",
+  "SPAWNED: 'Prefers concise responses without emojis and with file:line ' in domain='general' (id=00000000)",
+  "SPAWNED: 'Retrieval uses reciprocal rank fusion with k=60 across Vecto' in domain='general' (id=00000000)",
+  "SPAWNED: 'The Bayer UAV merge joins on Field-Location plus Year plus P' in domain='general' (id=00000000)",
+  "SPAWNED: 'Cron decay lowers sigma by 0.02 per night for memories that ' in domain='general' (id=00000000)",
+  "SPAWNED: 'Deployed the worker to Cloudflare with D1 and Vectorize bind' in domain='general' (id=00000000)",
+  "SPAWNED: 'Purdue MA 416 probability exam covers conditional expectatio' in domain='general' (id=00000000)",
+  "SPAWNED: 'The contradiction judge neighbour search ignores project sco' in domain='general' (id=00000000)",
+  "SPAWNED: 'Always asks before committing or pushing to git' in domain='general' (id=00000000)",
+  "SPAWNED: 'Dedup threshold dedupCos changed from 0.85 to 0.90 after the' in domain='general' (id=00000000)",
+  "SPAWNED: 'Maize yield prediction pipeline uses UAV imagery and genotyp' in domain='general' (id=00000000)",
+  "SPAWNED: 'Jev reranker is opt-in through JEV_RERANK because it bills t' in domain='general' (id=00000000)",
+  "MERGED: 'Switched the embedding model from GLM to bge-base-en-v1.5 be' in domain='general' (id=00000000)",
+  "SKIP: low-signal or chat-filler text"
+ ],
+ "db": {
+  "domain_anchors": [],
+  "entity_nodes": [],
+  "memories": [
+   {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "text": "Switched the embedding model from GLM to bge-base-en-v1.5 because GLM exhausted the token budget",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1790856000,
+    "last_accessed": 1793534400,
+    "access_count": 0,
+    "memory_type": "episodic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1790856000,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "text": "Prefers concise responses without emojis and with file:line references",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1790942400,
+    "last_accessed": 1790942400,
+    "access_count": 0,
+    "memory_type": "procedural",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "default",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1790942400,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "text": "Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791028800,
+    "last_accessed": 1791028800,
+    "access_count": 0,
+    "memory_type": "semantic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791028800,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "text": "The Bayer UAV merge joins on Field-Location plus Year plus Plot to build uav_id",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791115200,
+    "last_accessed": 1791115200,
+    "access_count": 0,
+    "memory_type": "episodic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "bayer",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791115200,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "text": "Cron decay lowers sigma by 0.02 per night for memories that were not accessed",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791201600,
+    "last_accessed": 1791201600,
+    "access_count": 0,
+    "memory_type": "semantic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791201600,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "text": "Deployed the worker to Cloudflare with D1 and Vectorize bindings on Tuesday",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791288000,
+    "last_accessed": 1791288000,
+    "access_count": 0,
+    "memory_type": "episodic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791288000,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000013",
+    "text": "Purdue MA 416 probability exam covers conditional expectation and moment generating functions",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791374400,
+    "last_accessed": 1791374400,
+    "access_count": 0,
+    "memory_type": "semantic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "default",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791374400,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000015",
+    "text": "The contradiction judge neighbour search ignores project scope, a known bug",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791460800,
+    "last_accessed": 1791460800,
+    "access_count": 0,
+    "memory_type": "episodic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791460800,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000017",
+    "text": "Always asks before committing or pushing to git",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791547200,
+    "last_accessed": 1791547200,
+    "access_count": 0,
+    "memory_type": "procedural",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "default",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791547200,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000019",
+    "text": "Dedup threshold dedupCos changed from 0.85 to 0.90 after the orphan vector cleanup",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791633600,
+    "last_accessed": 1791633600,
+    "access_count": 0,
+    "memory_type": "episodic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791633600,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000021",
+    "text": "Maize yield prediction pipeline uses UAV imagery and genotype features for G2F",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791720000,
+    "last_accessed": 1791720000,
+    "access_count": 0,
+    "memory_type": "semantic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "bayer",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791720000,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000023",
+    "text": "Jev reranker is opt-in through JEV_RERANK because it bills through AI Gateway credits",
+    "sigma_diagonal": "AAAAPwAAAD8AAAA/AAAAPwAA",
+    "embedding_model_version": "bge-base-en-v1.5",
+    "timestamp": 1791806400,
+    "last_accessed": 1791806400,
+    "access_count": 0,
+    "memory_type": "semantic",
+    "domain": "general",
+    "cluster_id": null,
+    "emotional_intensity": 0,
+    "contradiction_flag": 0,
+    "project": "gaussian",
+    "topic_key": null,
+    "revision_count": 0,
+    "valid_from": 1791806400,
+    "valid_to": null,
+    "used_count": 0,
+    "last_used": null,
+    "usage_known_since": null
+   }
+  ],
+  "memories_exp_fts": [],
+  "memories_fts": [
+   {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "text": "Switched the embedding model from GLM to bge-base-en-v1.5 because GLM exhausted the token budget",
+    "project": "gaussian",
+    "memories_fts": "Switched the embedding model from GLM to bge-base-en-v1.5 because GLM exhausted the token budget"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000003",
+    "text": "Prefers concise responses without emojis and with file:line references",
+    "project": "default",
+    "memories_fts": "Prefers concise responses without emojis and with file:line references"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000005",
+    "text": "Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits",
+    "project": "gaussian",
+    "memories_fts": "Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000007",
+    "text": "The Bayer UAV merge joins on Field-Location plus Year plus Plot to build uav_id",
+    "project": "bayer",
+    "memories_fts": "The Bayer UAV merge joins on Field-Location plus Year plus Plot to build uav_id"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000009",
+    "text": "Cron decay lowers sigma by 0.02 per night for memories that were not accessed",
+    "project": "gaussian",
+    "memories_fts": "Cron decay lowers sigma by 0.02 per night for memories that were not accessed"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000011",
+    "text": "Deployed the worker to Cloudflare with D1 and Vectorize bindings on Tuesday",
+    "project": "gaussian",
+    "memories_fts": "Deployed the worker to Cloudflare with D1 and Vectorize bindings on Tuesday"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000013",
+    "text": "Purdue MA 416 probability exam covers conditional expectation and moment generating functions",
+    "project": "default",
+    "memories_fts": "Purdue MA 416 probability exam covers conditional expectation and moment generating functions"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000015",
+    "text": "The contradiction judge neighbour search ignores project scope, a known bug",
+    "project": "gaussian",
+    "memories_fts": "The contradiction judge neighbour search ignores project scope, a known bug"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000017",
+    "text": "Always asks before committing or pushing to git",
+    "project": "default",
+    "memories_fts": "Always asks before committing or pushing to git"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000019",
+    "text": "Dedup threshold dedupCos changed from 0.85 to 0.90 after the orphan vector cleanup",
+    "project": "gaussian",
+    "memories_fts": "Dedup threshold dedupCos changed from 0.85 to 0.90 after the orphan vector cleanup"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000021",
+    "text": "Maize yield prediction pipeline uses UAV imagery and genotype features for G2F",
+    "project": "bayer",
+    "memories_fts": "Maize yield prediction pipeline uses UAV imagery and genotype features for G2F"
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000023",
+    "text": "Jev reranker is opt-in through JEV_RERANK because it bills through AI Gateway credits",
+    "project": "gaussian",
+    "memories_fts": "Jev reranker is opt-in through JEV_RERANK because it bills through AI Gateway credits"
+   }
+  ],
+  "memory_entities": [],
+  "memory_relations": [],
+  "memory_sigma_history": [
+   {
+    "id": "00000000-0000-4000-8000-000000000002",
+    "memory_id": "00000000-0000-4000-8000-000000000001",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1790856000
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "memory_id": "00000000-0000-4000-8000-000000000003",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1790942400
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000006",
+    "memory_id": "00000000-0000-4000-8000-000000000005",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791028800
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000008",
+    "memory_id": "00000000-0000-4000-8000-000000000007",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791115200
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000010",
+    "memory_id": "00000000-0000-4000-8000-000000000009",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791201600
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000012",
+    "memory_id": "00000000-0000-4000-8000-000000000011",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791288000
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000014",
+    "memory_id": "00000000-0000-4000-8000-000000000013",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791374400
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000016",
+    "memory_id": "00000000-0000-4000-8000-000000000015",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791460800
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000018",
+    "memory_id": "00000000-0000-4000-8000-000000000017",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791547200
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000020",
+    "memory_id": "00000000-0000-4000-8000-000000000019",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791633600
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000022",
+    "memory_id": "00000000-0000-4000-8000-000000000021",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791720000
+   },
+   {
+    "id": "00000000-0000-4000-8000-000000000024",
+    "memory_id": "00000000-0000-4000-8000-000000000023",
+    "sigma": 0.5,
+    "event_type": "store",
+    "recorded_at": 1791806400
+   }
+  ],
+  "micro_clusters": [],
+  "pending_ingest": []
+ },
+ "calls": [
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  },
+  {
+   "model": "@cf/baai/bge-base-en-v1.5",
+   "input": {
+    "n": 1
+   }
+  }
+ ]
+}

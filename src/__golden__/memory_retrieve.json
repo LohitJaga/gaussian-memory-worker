@@ -1,0 +1,169 @@
+{
+ "outs": [
+  "[1.35] (general →/episodic) 24d ago ○ The contradiction judge neighbour search ignores project scope, a known bug\n[1.27] (general →/episodic) 1mo ago ○ Switched the embedding model from GLM to bge-base-en-v1.5 because GLM exhausted the token budget\n[1.21] (general →/procedural) 1mo ago ○ Prefers concise responses without emojis and with file:line references",
+  "[1.46] (general →/semantic) 29d ago ○ Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits\n[0.72] (general →/semantic) 27d ago ○ Cron decay lowers sigma by 0.02 per night for memories that were not accessed\n[0.61] (general →/semantic) 20d ago ○ Jev reranker is opt-in through JEV_RERANK because it bills through AI Gateway credits\n[0.54] (general →/procedural) 23d ago ○ Always asks before committing or pushing to git",
+  "[1.27] (general →/semantic) 27d ago ○ Cron decay lowers sigma by 0.02 per night for memories that were not accessed\n[1.24] (general →/procedural) 1mo ago ○ Prefers concise responses without emojis and with file:line references\n[0.95] (general →/semantic) 29d ago ○ Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits",
+  "[1.25] (general →/semantic) 29d ago ○ Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits\n[1.08] (general →/semantic) 20d ago ○ Jev reranker is opt-in through JEV_RERANK because it bills through AI Gateway credits\n[0.73] (general →/episodic) 24d ago ○ The contradiction judge neighbour search ignores project scope, a known bug",
+  "[0.40] (general/episodic) The Bayer UAV merge joins on Field-Location plus Year plus Plot to build uav_id\n[0.25] (general/semantic) Maize yield prediction pipeline uses UAV imagery and genotype features for G2F\n[0.14] (general/semantic) Retrieval uses reciprocal rank fusion with k=60 across Vectorize and FTS5 keyword hits"
+ ],
+ "mem": [
+  {
+   "id": "00000000-0000-4000-8000-000000000001",
+   "access_count": 0,
+   "last_accessed": 1790856000,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000003",
+   "access_count": 0,
+   "last_accessed": 1790942400,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000005",
+   "access_count": 0,
+   "last_accessed": 1791028800,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000007",
+   "access_count": 0,
+   "last_accessed": 1791115200,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000009",
+   "access_count": 0,
+   "last_accessed": 1791201600,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000011",
+   "access_count": 0,
+   "last_accessed": 1791288000,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000013",
+   "access_count": 0,
+   "last_accessed": 1791374400,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000015",
+   "access_count": 0,
+   "last_accessed": 1791460800,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000017",
+   "access_count": 0,
+   "last_accessed": 1791547200,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000019",
+   "access_count": 0,
+   "last_accessed": 1791633600,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000021",
+   "access_count": 0,
+   "last_accessed": 1791720000,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000023",
+   "access_count": 0,
+   "last_accessed": 1791806400,
+   "sigma": "AAAAPwAAAD8AAAA/AAAAPwAA"
+  }
+ ],
+ "sigma_history": [
+  {
+   "id": "00000000-0000-4000-8000-000000000002",
+   "memory_id": "00000000-0000-4000-8000-000000000001",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1790856000
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000004",
+   "memory_id": "00000000-0000-4000-8000-000000000003",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1790942400
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000006",
+   "memory_id": "00000000-0000-4000-8000-000000000005",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791028800
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000008",
+   "memory_id": "00000000-0000-4000-8000-000000000007",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791115200
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000010",
+   "memory_id": "00000000-0000-4000-8000-000000000009",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791201600
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000012",
+   "memory_id": "00000000-0000-4000-8000-000000000011",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791288000
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000014",
+   "memory_id": "00000000-0000-4000-8000-000000000013",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791374400
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000016",
+   "memory_id": "00000000-0000-4000-8000-000000000015",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791460800
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000018",
+   "memory_id": "00000000-0000-4000-8000-000000000017",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791547200
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000020",
+   "memory_id": "00000000-0000-4000-8000-000000000019",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791633600
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000022",
+   "memory_id": "00000000-0000-4000-8000-000000000021",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791720000
+  },
+  {
+   "id": "00000000-0000-4000-8000-000000000024",
+   "memory_id": "00000000-0000-4000-8000-000000000023",
+   "sigma": 0.5,
+   "event_type": "store",
+   "recorded_at": 1791806400
+  }
+ ]
+}
