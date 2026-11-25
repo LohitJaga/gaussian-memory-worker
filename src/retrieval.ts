@@ -1166,6 +1166,157 @@ export function sortWithSigmaTiebreak<T extends { score: number; sigma: Float32A
   });
 }
 
+// Vector pool: 4x topK for precise queries up to 8x for vague ones. Sigma gating downstream can
+// only filter what was fetched, so a vague query needs the wider fetch (vague gold set,
+// 2026-07-08). Vectorize caps topK at 50 when returning values.
+const VECTOR_POOL_MAX = 50;
+const POOL_MULT_MIN = 4;
+const POOL_MULT_RANGE = 4;
+// QUERY_SIGMA_MAX - QUERY_SIGMA_MIN, written as a literal: 0.8 - 0.2 is 0.6000000000000001 in
+// floating point, which could move a rounding edge relative to the original formula.
+const QUERY_SIGMA_SPAN = 0.6;
+
+/**
+ * How many vector candidates to fetch for a query.
+ * @param topK requested result count
+ * @param querySigma query vagueness in [0.2, 0.8]
+ * @returns pool size, at most VECTOR_POOL_MAX
+ */
+export function vectorPoolSize(topK: number, querySigma: number): number {
+  const vagueness = Math.max(0, Math.min(1, (querySigma - QUERY_SIGMA_MIN) / QUERY_SIGMA_SPAN));
+  return Math.min(topK * (POOL_MULT_MIN + Math.round(POOL_MULT_RANGE * vagueness)), VECTOR_POOL_MAX);
+}
+
+// FTS: OR of keywords, longest 20, min length 3 (keeps AWS, GCP, SQL). A raw query read as an
+// implicit AND matched almost nothing on natural questions (2026-09-30).
+const FTS_MAX_TERMS = 20;
+const FTS_MIN_TERM_LEN = 3;
+const FTS_CONTEXT_CHARS = 200;
+
+/**
+ * Keyword query for the FTS5 first stage.
+ * @param searchQuery the user query
+ * @param context end of the previous assistant turn, if any
+ * @param v variant: ftsOr (OR of keywords instead of the raw text), ftsStopwords, ctxFts
+ *   (context terms fill only the slots the prompt's own terms leave free; measured to help
+ *   through BM25 and hurt inside the embedding)
+ * @returns the FTS5 MATCH expression ('' when nothing usable)
+ */
+export function buildRetrievalFtsQuery(searchQuery: string, context: string | undefined, v: Required<RetrievalVariant>): string {
+  const stop = v.ftsStopwords ? QUERY_STOPWORDS : undefined;
+  if (!v.ftsOr) { return searchQuery.replace(/['"*()]/g, ' ').trim(); }
+  const ftsQuery = buildKeywordQuery(searchQuery, FTS_MAX_TERMS, FTS_MIN_TERM_LEN, stop);
+  if (!v.ctxFts || !context) { return ftsQuery; }
+  const promptTerms = ftsQuery ? ftsQuery.split(' OR ') : [];
+  const room = FTS_MAX_TERMS - promptTerms.length;
+  const ctxTerms = buildKeywordQuery(context.slice(-FTS_CONTEXT_CHARS), FTS_MAX_TERMS, FTS_MIN_TERM_LEN, stop)
+    .split(' OR ').filter(t => t && !promptTerms.includes(t)).slice(0, Math.max(0, room));
+  return [...promptTerms, ...ctxTerms].join(' OR ');
+}
+
+/**
+ * Bench switch expFts: merges hits from the write-time expansions index into the main FTS
+ * hits, keeping each id's best BM25.
+ * @param main main FTS hits
+ * @param expansion expansion-index hits
+ * @param expCap bench switch: at most this many expansion-only hits (0 = no cap)
+ * @returns merged hits, best BM25 first
+ */
+export function mergeExpansionHits(
+  main: { id: string; bm25_score: number }[], expansion: { id: string; bm25_score: number }[], expCap: number,
+): { id: string; bm25_score: number }[] {
+  const mainIds = new Set(main.map(r => r.id));
+  let expOnly = 0;
+  const expRows = expansion.filter(r => mainIds.has(r.id) || !(expCap > 0) || ++expOnly <= expCap);
+  const best = new Map<string, number>();
+  for (const r of [...main, ...expRows]) { best.set(r.id, Math.max(best.get(r.id) ?? -Infinity, r.bm25_score ?? 0)); }
+  return [...best.entries()].sort((a, b) => b[1] - a[1]).map(([id, bm25_score]) => ({ id, bm25_score }));
+}
+
+// Clarity mapping: top-1 cosine 0.90 -> sigma 0.2 (precise), 0.68 -> 0.8 (vague). The length/
+// entity heuristic scored AUC 0.49 at telling them apart; top-1 cosine scored 0.996.
+const CLARITY_PRECISE_COS = 0.90;
+const CLARITY_COS_SPAN = 0.22;
+const VAGUE_POOL_SIGMA = 0.6;
+
+/**
+ * Bench switch clarity: query vagueness measured from the retrieval itself.
+ * @param top1Cos best raw cosine in the vector pool
+ * @returns sigma in [QUERY_SIGMA_MIN, QUERY_SIGMA_MAX]
+ */
+export function sigmaFromTopCosine(top1Cos: number): number {
+  return Math.max(QUERY_SIGMA_MIN, Math.min(QUERY_SIGMA_MAX, QUERY_SIGMA_MIN + QUERY_SIGMA_SPAN * (CLARITY_PRECISE_COS - top1Cos) / CLARITY_COS_SPAN));
+}
+
+const PRF_TOP_HITS = 3;
+const EXTRA_SEARCH_POOL = 50;
+
+/**
+ * Bench switch prf: Rocchio pseudo-relevance feedback, the query blended with its top hits.
+ * @param qvec query embedding
+ * @param tops top vector hits (only those with values are used)
+ * @param weight total weight spread across the hits
+ * @returns the normalized blended vector, or null when no hit has values
+ */
+export function rocchioVector(qvec: Float32Array, tops: VectorizeMatch[], weight: number): Float32Array | null {
+  const usable = tops.filter(m => m.values && (m.values as ArrayLike<number>).length);
+  if (!usable.length) { return null; }
+  const q2 = Array.from(qvec);
+  for (const m of usable) {
+    const mv = Array.from(m.values as ArrayLike<number>);
+    for (let i = 0; i < q2.length; i++) { q2[i] += (weight / usable.length) * mv[i]; }
+  }
+  const n = Math.sqrt(q2.reduce((a, x) => a + x * x, 0)) || 1;
+  return new Float32Array(q2.map(x => x / n));
+}
+
+const HYDE_MAX_TOKENS = 60;
+
+/**
+ * Bench switch hyde: a small model writes the note the query probably refers to.
+ * @param env worker bindings (AI)
+ * @param query the user query
+ * @returns that note's embedding, or null if the model returned nothing
+ */
+async function hydeVector(env: Env, query: string): Promise<Float32Array | null> {
+  const r = await callAI(env, SMALL_MODEL, {
+    messages: [{ role: 'user', content: `A developer typed this to their AI coding assistant: "${query}"
+Write the one-sentence note the assistant probably saved earlier that this message refers to. Output only the note.` }],
+    max_tokens: HYDE_MAX_TOKENS,
+  }).catch(() => null) as any;
+  const note = aiText(r).trim();
+  return note ? await embed(note, env) : null;
+}
+
+/**
+ * Re-searches with extra query vectors (prf, hyde) and merges into the base pool. Each id keeps
+ * its best similarity to any vector, so the new hits compete on the same scale.
+ * @param env worker bindings
+ * @param base the original vector results
+ * @param extraVecs additional query vectors
+ * @param queryOpts the original Vectorize query options
+ * @param project project scope
+ * @param strictProject when true, exclude 'default'-project memories too
+ * @returns merged matches, best first, at most EXTRA_SEARCH_POOL
+ */
+async function searchWithExtraVectors(
+  env: Env, base: VectorizeMatches, extraVecs: Float32Array[],
+  queryOpts: { topK: number; returnValues?: boolean; returnMetadata?: boolean | 'all' | 'indexed' | 'none' },
+  project: string, strictProject: boolean,
+): Promise<VectorizeMatches> {
+  const merged = new Map<string, VectorizeMatch>();
+  for (const m of base.matches ?? []) { merged.set(m.id, m); }
+  for (const ev of extraVecs) {
+    const res = await queryVectorizeScoped(env, Array.from(ev), queryOpts, project, strictProject);
+    for (const m of res.matches ?? []) {
+      const prev = merged.get(m.id);
+      if (!prev || ((m.score ?? 0) > (prev.score ?? 0))) { merged.set(m.id, m); }
+    }
+  }
+  const matches = [...merged.values()].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, EXTRA_SEARCH_POOL);
+  return { matches, count: matches.length } as VectorizeMatches;
+}
+
 export async function retrieve(
   query: string, domain: string | null, topK: number, env: Env, project: string = 'default',
   strictProject = false,
@@ -1204,36 +1355,10 @@ export async function retrieve(
   // Large domains (>=15) use floor=0.15; small (<5) use floor=0.35 to prevent premature certainty.
   const domainSizeMap = await getDomainSizeMap(env);
 
-  // Vector search + FTS5 keyword search in parallel (hybrid retrieval, global scope)
-  // Vectorize cap: returnValues=true hard-limits topK to 50. FTS5 handles overflow.
-  // Pool multiplier scales with querySigmaVal (4x precise -> 8x vague, capped at 50
-  // regardless): sigma-based gating downstream can only filter candidates that were
-  // actually fetched here — a vague query with a wide sigma gate still recalls nothing
-  // extra if the raw cosine search never pulled the right memory into the pool at all.
-  // Widening the initial fetch for vague queries is the fix that actually reaches the
-  // real bottleneck (confirmed via bench/gold/retrieval_gold.vague.json, 2026-07-08:
-  // the querySigmaVal specificity fix alone moved tokens but not recall, since it only
-  // touches post-fetch filtering).
-  const poolMultiplier = 4 + Math.round(4 * Math.max(0, Math.min(1, (querySigmaVal - 0.2) / 0.6)));
-  const queryOpts = { topK: v.pool50 ? 50 : Math.min(topK * poolMultiplier, 50), returnValues: true, returnMetadata: 'indexed' as const };
+  // Vector search + FTS5 keyword search in parallel (hybrid retrieval).
+  const queryOpts = { topK: v.pool50 ? VECTOR_POOL_MAX : vectorPoolSize(topK, querySigmaVal), returnValues: true, returnMetadata: 'indexed' as const };
 
-  // FTS5 query: OR of quoted keywords. The raw query used to go in as-is, and FTS5 reads
-  // bare words as an implicit AND, so a natural question ("what did Osman tell me at
-  // DevDay") only matched memories containing every word, which is almost none; BM25
-  // contributed nothing on most real queries (verified live 2026-09-30). Min length 3
-  // keeps short acronyms (AWS, GCP, SQL) that matter in queries.
-  // ctxFts: keywords from the end of the previous assistant turn join the keyword query only
-  // (measured: context helps through BM25 and hurts inside the embedding). The prompt's own terms go
-  // first; context terms only fill the slots left, since buildKeywordQuery keeps the 20 longest terms and
-  // would otherwise drop short prompt terms ("jev", "d1") in favour of long context words.
-  const ftsStop = v.ftsStopwords ? QUERY_STOPWORDS : undefined;
-  let ftsQuery = v.ftsOr ? buildKeywordQuery(searchQuery, 20, 3, ftsStop) : searchQuery.replace(/['"*()]/g, ' ').trim();
-  if (v.ftsOr && v.ctxFts && opts.context) {
-    const promptTerms = ftsQuery ? ftsQuery.split(' OR ') : [];
-    const room = 20 - promptTerms.length;
-    const ctxTerms = buildKeywordQuery(opts.context.slice(-200), 20, 3, ftsStop).split(' OR ').filter(t => t && !promptTerms.includes(t)).slice(0, Math.max(0, room));
-    ftsQuery = [...promptTerms, ...ctxTerms].join(' OR ');
-  }
+  const ftsQuery = buildRetrievalFtsQuery(searchQuery, opts.context, v);
 
   // EXPERIMENTAL (2026-07-08), 4th candidate source: pure access-frequency ranking,
   // zero embeddings involved. Heavily-reinforced memories (high access_count) are
@@ -1285,13 +1410,7 @@ export async function retrieve(
   // references + keywords per memory), and merge by best BM25 so vocabulary-gap matches can enter.
   if (expPromise) {
     const exp = await expPromise;
-    const best = new Map<string, number>();
-    // expCap (bench switch): at most N expansion-only hits, so they can't crowd the reranker's pool.
-    const mainIds = new Set((ftsResults.results ?? []).map(r => r.id));
-    let expOnly = 0;
-    const expRows = (exp.results ?? []).filter(r => mainIds.has(r.id) || !(v.expCap > 0) || ++expOnly <= v.expCap);
-    for (const r of [...(ftsResults.results ?? []), ...expRows]) { best.set(r.id, Math.max(best.get(r.id) ?? -Infinity, r.bm25_score ?? 0)); }
-    ftsResults = { ...ftsResults, results: [...best.entries()].sort((a, b) => b[1] - a[1]).map(([id, bm25_score]) => ({ id, bm25_score })) } as typeof ftsResults;
+    ftsResults = { ...ftsResults, results: mergeExpansionHits(ftsResults.results ?? [], exp.results ?? [], v.expCap) } as typeof ftsResults;
   }
 
   // clarity (bench switch, 2026-10-09): measure query vagueness from the retrieval itself instead
@@ -1302,12 +1421,11 @@ export async function retrieve(
   // sigmaByClarity (bench switch): σ acts as a usage prior only when the match itself is uncertain.
   // A near-verbatim top-1 match (cosine >= 0.85, fixed a priori) is trusted and σ gets no say.
   const top1Cos = Math.max(0, ...(vecFinal.matches ?? []).map(m => m.score ?? 0));
-  const noSig = v.noSigma || (v.sigmaByClarity && top1Cos >= 0.85);
+  const noSig = v.noSigma || (v.sigmaByClarity && (top1Cos >= CLEAR_MATCH_COSINE));
   if (v.clarity && !(v.qSigma > 0)) {
-    const top1 = top1Cos;
-    querySigmaVal = Math.max(0.2, Math.min(0.8, 0.2 + 0.6 * (0.90 - top1) / 0.22));
-    if (querySigmaVal > 0.6 && queryOpts.topK < 50) {
-      vecFinal = await queryVectorizeScoped(env, Array.from(qvec), { ...queryOpts, topK: 50 }, project, strictProject);
+    querySigmaVal = sigmaFromTopCosine(top1Cos);
+    if ((querySigmaVal > VAGUE_POOL_SIGMA) && (queryOpts.topK < VECTOR_POOL_MAX)) {
+      vecFinal = await queryVectorizeScoped(env, Array.from(qvec), { ...queryOpts, topK: VECTOR_POOL_MAX }, project, strictProject);
     }
     if (querySigmaVal <= 0.35 && entityTokens.length > 0) { hotAccessIds = []; }
   }
@@ -1325,61 +1443,20 @@ export async function retrieve(
   // write the memory the query probably refers to and searches with that. Hits found this way
   // keep the best similarity to either vector, so they compete on the same scale.
   const extraVecs: Float32Array[] = [];
-  if (top1Cos < 0.85 && v.prf > 0) {
-    const tops = (vecFinal.matches ?? []).slice(0, 3).filter(m => m.values && (m.values as ArrayLike<number>).length);
-    if (tops.length) {
-      const q2 = Array.from(qvec);
-      for (const m of tops) { const mv = Array.from(m.values as ArrayLike<number>); for (let i = 0; i < q2.length; i++) { q2[i] += (v.prf / tops.length) * mv[i];  }}
-      const n = Math.sqrt(q2.reduce((a, x) => a + x * x, 0)) || 1;
-      extraVecs.push(new Float32Array(q2.map(x => x / n)));
-    }
+  if ((top1Cos < CLEAR_MATCH_COSINE) && (v.prf > 0)) {
+    const prf = rocchioVector(qvec, (vecFinal.matches ?? []).slice(0, PRF_TOP_HITS), v.prf);
+    if (prf) { extraVecs.push(prf); }
   }
-  if (top1Cos < 0.85 && v.hyde) {
-    const r = await callAI(env, SMALL_MODEL, {
-      messages: [{ role: 'user', content: `A developer typed this to their AI coding assistant: "${query}"
-Write the one-sentence note the assistant probably saved earlier that this message refers to. Output only the note.` }],
-      max_tokens: 60,
-    }).catch(() => null) as any;
-    const note = aiText(r).trim();
-    if (note) { extraVecs.push(await embed(note, env)); }
+  if ((top1Cos < CLEAR_MATCH_COSINE) && v.hyde) {
+    const hyde = await hydeVector(env, query);
+    if (hyde) { extraVecs.push(hyde); }
   }
   if (extraVecs.length) {
-    const merged = new Map<string, VectorizeMatch>();
-    for (const m of vecFinal.matches ?? []) { merged.set(m.id, m); }
-    for (const ev of extraVecs) {
-      const res = await queryVectorizeScoped(env, Array.from(ev), queryOpts, project, strictProject);
-      for (const m of res.matches ?? []) {
-        const prev = merged.get(m.id);
-        if (!prev || (m.score ?? 0) > (prev.score ?? 0)) { merged.set(m.id, m); }
-      }
-    }
-    const matches = [...merged.values()].sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 50);
-    vecFinal = { matches, count: matches.length } as VectorizeMatches;
+    vecFinal = await searchWithExtraVectors(env, vecFinal, extraVecs, queryOpts, project, strictProject);
   }
 
-  // Cluster-routing (MICRO_VECTORIZE search-time consultation) — REMOVED 2026-07-09.
-  // Two design attempts, both failed for principled reasons, not just bad luck:
-  // (1) 2026-07-08, always-on for no-entity queries: theorized that cluster centroids
-  //     could bridge the register-mismatch gap. Wrong — centroids are themselves built
-  //     via cosine proximity (microcluster.ts's assignMicroCluster), so a query too far
-  //     from a target in cosine space is generally also too far from that target's
-  //     cluster centroid. No independent signal, just cosine-to-a-different-point.
-  // (2) 2026-07-09, confidence-gated fallback (fire only when the primary fetch's top
-  //     real cosine hit is weak): wrong signal for what this actually helps with.
-  //     Traced empirically: cluster-routing's one unique contribution across all 12
-  //     vague gold queries (q36) is a topical-crowding case — several similar memories
-  //     compete and the target gets buried, but the WINNING (wrong) competitor still
-  //     scores a confident top-1 cosine hit (0.81 for q36). Crowding produces a
-  //     confident-but-wrong top score, not a weak one, so "weak top score" as a trigger
-  //     never fires for the one case it was built for.
-  // A correct version would need a genuinely different signal (score concentration
-  // across top-N, not top-1 magnitude) — real design work, for a mechanism whose best
-  // case across the entire vague gold set is 1 of 12 queries. Not worth it: cutting
-  // this returns these queries to the already-validated baseline (0.42-0.50 vague
-  // recall via harness fixes + access-frequency), not a regression from anything real.
-  // (assignMicroCluster's WRITE-time cluster assignment in microcluster.ts is
-  // unrelated and untouched — only the search-time consultation added yesterday is
-  // being removed.)
+  // Search-time cluster routing was removed on 2026-07-09 (centroids carry no signal beyond
+  // cosine); this stays empty so the downstream code needs no special case.
   const clusterRoutedIds: string[] = [];
 
   // BM25 score map — negated so higher = better match (FTS5 rank is negative)

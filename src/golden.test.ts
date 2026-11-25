@@ -244,6 +244,9 @@ describe('golden master', () => {
       for (const q of QUERIES.slice(0, 3)) {
         out[`jev=${jev} rerank5 ${q}`] = slim(await retrieve(q, null, 5, env, 'gaussian', false, { frozen: true, variant: { rerank: 5 } }));
         out[`jev=${jev} jev2 ${q}`] = slim(await retrieve(q, null, 5, env, 'gaussian', false, { frozen: true, variant: { jev: 40, jev2: true } }));
+        for (const [name, variant] of Object.entries({ clarity: { clarity: true }, prf: { prf: 0.5 }, hyde: { hyde: true }, expFts: { expFts: true, expCap: 2 }, ctxFts: { ctxFts: true } })) {
+          out[`jev=${jev} ${name} ${q}`] = slim(await retrieve(q, null, 5, env, 'gaussian', false, { frozen: true, variant, context: 'we switched the embedding model and tuned rank fusion weights last week' }));
+        }
       }
     }
     await expect(snap(out)).toMatchFileSnapshot('./__golden__/retrieve.json');
